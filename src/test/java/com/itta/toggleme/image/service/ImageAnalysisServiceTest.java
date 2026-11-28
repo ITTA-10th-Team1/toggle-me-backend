@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import com.itta.toggleme.image.domain.ImageAnalysis;
 import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import com.itta.toggleme.image.dto.ImageAnalysisResponse;
+import com.itta.toggleme.image.exception.ImageAnalysisDailyLimitExceededException;
 import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
@@ -20,6 +21,8 @@ import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -86,5 +89,46 @@ class ImageAnalysisServiceTest {
         assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
                 .isInstanceOf(ImageAnalysisTooManyException.class);
         verify(imageAnalysisRepository, never()).save(any());
+    }
+
+    @Test
+    void 오늘_분석이_29번이면_한_번_더_요청할_수_있다() {
+        given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
+        given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of());
+        given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(eq(7L), any()))
+                .willReturn((long) ImageAnalysisService.DAILY_LIMIT - 1);
+        // 하루 한도를 통과해 다음 확인(진행 중 3건)까지 갔는지로 본다
+        given(imageAnalysisRepository.countByMemberIdAndStatusAndCreatedAtAfter(
+                eq(7L), eq(ImageAnalysisStatus.PENDING), any())).willReturn(3L);
+
+        assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
+                .isInstanceOf(ImageAnalysisTooManyException.class);
+    }
+
+    @Test
+    void 오늘_분석을_30번_요청했으면_더_요청할_수_없다() {
+        given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
+        given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of());
+        ZoneId seoul = ZoneId.of("Asia/Seoul");
+        Instant startOfToday = LocalDate.now(seoul).atStartOfDay(seoul).toInstant();
+        given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(7L, startOfToday))
+                .willReturn((long) ImageAnalysisService.DAILY_LIMIT);
+
+        assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
+                .isInstanceOf(ImageAnalysisDailyLimitExceededException.class);
+        verify(imageAnalysisRepository, never()).save(any());
+    }
+
+    @Test
+    void 한도를_넘었어도_같은_사진을_다시_요청하면_기존_분석을_돌려준다() {
+        ImageAnalysis existing = ImageAnalysis.request(null, IMAGE_KEY, null);
+        ReflectionTestUtils.setField(existing, "id", 5L);
+        ReflectionTestUtils.setField(existing, "createdAt", Instant.now());
+        given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
+        given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of(existing));
+        given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(eq(7L), any()))
+                .willReturn((long) ImageAnalysisService.DAILY_LIMIT);
+
+        assertThat(imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null).analysisId()).isEqualTo(5L);
     }
 }

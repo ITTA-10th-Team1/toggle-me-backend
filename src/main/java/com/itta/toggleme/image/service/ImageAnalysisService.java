@@ -4,6 +4,7 @@ import com.itta.toggleme.image.domain.ImageAnalysis;
 import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import com.itta.toggleme.image.dto.ImageAnalysisResponse;
 import com.itta.toggleme.image.exception.ImageAnalysisBusyException;
+import com.itta.toggleme.image.exception.ImageAnalysisDailyLimitExceededException;
 import com.itta.toggleme.image.exception.ImageAnalysisNotFoundException;
 import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
@@ -13,6 +14,8 @@ import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +34,9 @@ public class ImageAnalysisService {
 
     // 기록 화면은 사진을 한 장씩 올려서 정상 사용에서는 닿지 않는다
     private static final int MAX_PENDING_PER_MEMBER = 3;
+    // Gemini 비용 보호. 기록은 가구마다 하루 10개(3종 30개)라 정상 사용에서는 닿지 않는다. 실패한 분석도 센다
+    static final int DAILY_LIMIT = 30;
+    private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final ImageService imageService;
     private final ImageAnalysisWorker imageAnalysisWorker;
@@ -54,6 +60,11 @@ public class ImageAnalysisService {
         List<ImageAnalysis> reusable = imageAnalysisRepository.findReusable(memberId, imageKey, furnitureTypeId, pendingSince);
         if (!reusable.isEmpty()) {
             return ImageAnalysisResponse.from(reusable.getFirst());
+        }
+        Instant startOfToday = LocalDate.now(SERVICE_ZONE).atStartOfDay(SERVICE_ZONE).toInstant();
+        // ponytail: 아래 진행 중 확인과 같이 확인과 저장 사이 동시 요청은 한두 건 넘을 수 있다
+        if (imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(memberId, startOfToday) >= DAILY_LIMIT) {
+            throw new ImageAnalysisDailyLimitExceededException();
         }
         // 대기열은 모든 회원이 함께 쓰므로 한 회원이 독점하지 못하게 한다.
         // ponytail: 확인과 저장 사이에 동시 요청이 들어오면 한두 건 넘을 수 있다. 엄격히 막으려면 회원 행을 잠근다
