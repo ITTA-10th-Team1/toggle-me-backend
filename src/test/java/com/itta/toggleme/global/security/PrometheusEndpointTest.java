@@ -44,4 +44,15 @@ class PrometheusEndpointTest {
         mockMvc.perform(get("/actuator/env").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void 관리자_계정이_있으면_swagger도_관리자만_본다() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/v3/api-docs").with(httpBasic("dashboard", "secret")))
+                .andExpect(status().isOk());
+    }
 }

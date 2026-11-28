@@ -38,6 +38,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/password-reset/codes")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/login-id-availability").permitAll()
+                        // 관리자 계정이 설정된 운영에서는 DashboardSecurityConfig가 swagger를 먼저 막는다
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2

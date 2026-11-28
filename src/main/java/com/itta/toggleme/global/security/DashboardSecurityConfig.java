@@ -35,8 +35,14 @@ public class DashboardSecurityConfig {
                     .build());
         }
 
+        List<String> paths = new ArrayList<>(List.of("/admin.html", "/api/v1/admin/dashboard", "/actuator/prometheus"));
+        // 관리자 계정이 있는 환경(운영)에서는 swagger도 관리자만 본다. 계정이 없는 로컬은 기본 체인에서 그대로 열린다
+        if (!users.isEmpty()) {
+            paths.addAll(List.of("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"));
+        }
+
         http
-                .securityMatcher("/admin.html", "/api/v1/admin/dashboard", "/actuator/prometheus")
+                .securityMatcher(paths.toArray(String[]::new))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("DASHBOARD"))
                 .httpBasic(Customizer.withDefaults())
