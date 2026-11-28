@@ -187,18 +187,11 @@ public class ItemService {
         return new ItemRecommendationSource(item.getFurnitureType().getCode(), tags);
     }
 
-    // 메모·공개 여부·카테고리를 바꾼다. 등록일·사진·태그는 바꾸지 않는다
+    // 메모·공개 여부만 바꾼다. 등록일·사진·카테고리·태그는 바꾸지 않는다
     @Transactional
     public ItemResponse update(Long memberId, Long itemId, ItemUpdateRequest request) {
         Item item = findMyItem(memberId, itemId);
         item.update(request.memo(), request.visibility());
-        Long targetId = request.furnitureTypeId();
-        if (targetId != null && !targetId.equals(item.getFurnitureType().getId())) {
-            FurnitureType target = furnitureTypeRepository.findById(targetId)
-                    .orElseThrow(FurnitureTypeNotFoundException::new);
-            requireFurnitureSelected(memberId, target);
-            item.changeFurnitureType(target);
-        }
         return toResponses(List.of(item)).getFirst();
     }
 
@@ -222,7 +215,7 @@ public class ItemService {
         });
     }
 
-    // 방에 켜진 가구에만 기록하거나 옮길 수 있다
+    // 방에 켜진 가구에만 기록할 수 있다
     private void requireFurnitureSelected(Long memberId, FurnitureType furnitureType) {
         if (!roomFurnitureRepository.existsActiveByOwnerIdAndFurnitureTypeId(
                 memberId, RoomStatus.ACTIVE, furnitureType.getId())) {
