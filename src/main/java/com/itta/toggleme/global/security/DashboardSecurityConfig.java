@@ -36,7 +36,8 @@ public class DashboardSecurityConfig {
         }
 
         http
-                .securityMatcher("/admin.html", "/api/v1/admin/dashboard", "/actuator/prometheus")
+                .securityMatcher("/admin.html", "/api/v1/admin/dashboard",
+                        "/api/v1/admin/dashboard/recent-errors", "/actuator/prometheus")
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("DASHBOARD"))
                 .httpBasic(Customizer.withDefaults())

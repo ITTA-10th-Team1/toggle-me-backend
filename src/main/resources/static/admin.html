@@ -63,6 +63,8 @@
         .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
         .stack { display: grid; gap: 24px; }
         .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+        .errors-panel { margin-top: 24px; }
+        #recent-errors td { white-space: normal; overflow-wrap: anywhere; }
         .panel > .muted { margin-bottom: 12px; }
 
         table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -149,6 +151,15 @@
             </section>
         </div>
     </div>
+
+    <section class="panel errors-panel" aria-labelledby="errors-title">
+        <h2 id="errors-title">최근 500 오류</h2>
+        <p id="errors-status" class="muted" role="status">데이터를 불러오는 중입니다.</p>
+        <table hidden id="errors-table">
+            <thead><tr><th>시각</th><th>메서드</th><th>경로</th><th>예외 타입</th><th>메시지</th></tr></thead>
+            <tbody id="recent-errors"></tbody>
+        </table>
+    </section>
 </main>
 
 <script>
@@ -249,9 +260,27 @@
         renderFurniture(data.furnitureItems);
     }
 
-    async function load() {
-        const refresh = $("#refresh");
-        refresh.disabled = true;
+    async function loadRecentErrors() {
+        $("#errors-table").hidden = true;
+        $("#recent-errors").replaceChildren();
+        $("#errors-status").textContent = "데이터를 불러오는 중입니다.";
+        try {
+            const response = await fetch("/api/v1/admin/dashboard/recent-errors", { credentials: "same-origin" });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const errors = await response.json();
+            $("#recent-errors").replaceChildren(...errors.map((error) => row(
+                cell(new Date(error.occurredAt).toLocaleString("ko-KR")), cell(error.method),
+                cell(error.path ?? "—"), cell(error.type), cell(error.message ?? "—")
+            )));
+            $("#errors-table").hidden = errors.length === 0;
+            $("#errors-status").textContent = errors.length === 0
+                ? "저장된 오류가 없습니다." : `최신순 · 현재 인스턴스의 최근 ${errors.length}건`;
+        } catch (error) {
+            $("#errors-status").textContent = `오류 목록을 불러오지 못했습니다. (${error.message})`;
+        }
+    }
+
+    async function loadDashboard() {
         $("#status").textContent = "";
         try {
             const response = await fetch(`/api/v1/admin/dashboard?days=${$("#days").value}`, { credentials: "same-origin" });
@@ -260,8 +289,19 @@
             render(await response.json());
         } catch (error) {
             $("#status").textContent = error.message;
+        }
+    }
+
+    async function load() {
+        const refresh = $("#refresh");
+        const days = $("#days");
+        refresh.disabled = true;
+        days.disabled = true;
+        try {
+            await Promise.all([loadDashboard(), loadRecentErrors()]);
         } finally {
             refresh.disabled = false;
+            days.disabled = false;
         }
     }
 
