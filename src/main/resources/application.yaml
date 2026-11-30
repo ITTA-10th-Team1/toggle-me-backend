@@ -59,7 +59,7 @@ management:
   endpoints:
     web:
       exposure:
-        # prometheus는 Grafana Cloud가 가져간다. 대시보드 관리자 계정(HTTP Basic)으로 막는다(DashboardSecurityConfig)
+        # prometheus는 Grafana Cloud가 가져간다. 지표 수집 전용 계정이나 관리자 계정(HTTP Basic)으로 막는다(DashboardSecurityConfig)
         include: health, prometheus
 
 jwt:
@@ -92,3 +92,7 @@ admin:
   dashboard:
     username: ${ADMIN_DASHBOARD_USERNAME:}
     password: ${ADMIN_DASHBOARD_PASSWORD:}
+  # Grafana Cloud가 /actuator/prometheus만 가져가는 계정. 비우면 관리자 계정으로만 가져간다
+  metrics:
+    username: ${METRICS_SCRAPE_USERNAME:}
+    password: ${METRICS_SCRAPE_PASSWORD:}

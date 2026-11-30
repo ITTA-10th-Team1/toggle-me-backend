@@ -15,7 +15,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
         "admin.dashboard.username=dashboard",
-        "admin.dashboard.password=secret"
+        "admin.dashboard.password=secret",
+        "admin.metrics.username=grafana",
+        "admin.metrics.password=scrape"
 })
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
@@ -28,7 +30,7 @@ class PrometheusEndpointTest {
     private JwtTokenProvider jwtTokenProvider;
 
     @Test
-    void 관리자_계정으로만_Prometheus_지표를_가져간다() throws Exception {
+    void 관리자_계정으로도_Prometheus_지표를_가져가고_계정_없이는_막힌다() throws Exception {
         mockMvc.perform(get("/actuator/prometheus").with(httpBasic("dashboard", "secret")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(Matchers.containsString("jvm_memory_used_bytes")));
@@ -43,6 +45,17 @@ class PrometheusEndpointTest {
 
         mockMvc.perform(get("/actuator/env").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 지표_수집_계정은_지표만_가져가고_대시보드와_swagger는_못_본다() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus").with(httpBasic("grafana", "scrape")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/admin/dashboard").with(httpBasic("grafana", "scrape")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/v3/api-docs").with(httpBasic("grafana", "scrape")))
+                .andExpect(status().isForbidden());
     }
 
     @Test
