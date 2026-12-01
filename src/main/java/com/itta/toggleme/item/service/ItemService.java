@@ -224,7 +224,7 @@ public class ItemService {
         }
     }
 
-    // 가구별 하루 제한(ItemDailyLimit). 카테고리 변경으로 옮겨 오는 기록에는 걸지 않는다
+    // 가구별 하루 제한(ItemDailyLimit)
     private void requireWithinDailyLimit(Long memberId, FurnitureType furnitureType, LocalDate recordedOn) {
         ItemDailyLimit.of(furnitureType.getCode()).ifPresent(limit -> {
             if (itemRepository.countByMemberIdAndFurnitureTypeIdAndRecordedOn(
