@@ -17,7 +17,7 @@ class KakaoClientTest {
         var registry = new SimpleMeterRegistry();
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        var client = new KakaoClient(new KakaoProperties(1L, "rest-key"), registry, builder);
+        var client = new KakaoClient(new KakaoProperties(1L, "rest-key", null), registry, builder);
         server.expect(requestTo("https://kapi.kakao.com/v1/user/access_token_info"))
                 .andRespond(withSuccess("{\"id\":10,\"app_id\":1}", MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://kapi.kakao.com/v2/user/me"))

@@ -22,7 +22,7 @@ class KakaoBookClientTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final KakaoBookClient client = new KakaoBookClient(new KakaoProperties(1L, "rest-key"), registry, builder);
+    private final KakaoBookClient client = new KakaoBookClient(new KakaoProperties(1L, "rest-key", null), registry, builder);
 
     @Test
     void 표지가_https인_책만_돌려주고_키를_헤더로_보낸다() {
