@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `kakao` | `/v1/user/access_token_info` | 미확인. [카카오 쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) |
 | `kakao` | `/v2/user/me` | 미확인. [카카오 쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) |
+| `kakao` | `/oauth/token` | 미확인(웹 카카오 로그인 인가 코드 교환). [카카오 쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) |
 | `kakao` | `/v3/search/book` | 책 검색 30,000건, Daum 검색 전체 50,000건. [카카오 쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) |
 | `naver` | `/search/v1/image` | 검색 API 전체 25,000건. [NAVER API HUB 이미지 검색](https://api.ncloud-docs.com/docs/naver-api-hub-search-image) |
 

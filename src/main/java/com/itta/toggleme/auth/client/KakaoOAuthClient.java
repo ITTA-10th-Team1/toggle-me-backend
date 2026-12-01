@@ -3,6 +3,7 @@ package com.itta.toggleme.auth.client;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
 import com.itta.toggleme.auth.exception.KakaoApiException;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -30,13 +31,20 @@ public class KakaoOAuthClient {
     private final KakaoProperties properties;
 
     @Autowired
-    public KakaoOAuthClient(KakaoProperties properties) {
-        this(properties, RestClient.builder().requestFactory(timeoutRequestFactory()));
+    public KakaoOAuthClient(KakaoProperties properties, MeterRegistry registry) {
+        this(properties, registry, RestClient.builder().requestFactory(timeoutRequestFactory()));
     }
 
     // 테스트에서 요청 팩토리가 가짜 서버로 바뀐 builder를 받는다
-    KakaoOAuthClient(KakaoProperties properties, RestClient.Builder builder) {
-        this.restClient = builder.baseUrl(BASE_URL).build();
+    KakaoOAuthClient(KakaoProperties properties, MeterRegistry registry, RestClient.Builder builder) {
+        this.restClient = builder
+                .baseUrl(BASE_URL)
+                .requestInterceptor((request, body, execution) -> {
+                    registry.counter("external.api.calls", "provider", "kakao", "api", request.getURI().getPath())
+                            .increment();
+                    return execution.execute(request, body);
+                })
+                .build();
         this.properties = properties;
     }
 
