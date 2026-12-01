@@ -180,17 +180,6 @@ class ItemControllerTest {
     }
 
     @Test
-    void 카테고리를_냉장고로_바꾸는_것은_하루_제한에_걸리지_않는다() throws Exception {
-        Member member = saveMemberWithRoom(true);
-        create(member, imageKey(member), fridgeTypeId, null).andExpect(status().isCreated());
-        Long itemId = createAndGetId(member, placedTypeIds.get(1));
-
-        update(member, itemId, "{\"furnitureTypeId\":%d}".formatted(fridgeTypeId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.furnitureTypeId").value(fridgeTypeId));
-    }
-
-    @Test
     void 업로드되지_않은_이미지나_이미_쓴_이미지는_기록할_수_없다() throws Exception {
         Member member = saveMemberWithRoom(true);
         String missingKey = imageKey(member);
@@ -449,31 +438,15 @@ class ItemControllerTest {
     }
 
     @Test
-    void 카테고리를_바꿔도_등록일은_유지된다() throws Exception {
-        Member member = saveMemberWithRoom(false);
-        Item item = itemRepository.save(Item.record(member, furnitureTypeRepository.findById(placedTypeIds.get(1))
-                .orElseThrow(), TODAY.minusDays(5), imageKey(member), null, ItemVisibility.PUBLIC));
-
-        mockMvc.perform(patch("/api/v1/items/{itemId}", item.getId())
-                        .header("Authorization", bearer(member))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"furnitureTypeId\":%d,\"visibility\":\"PUBLIC\"}".formatted(placedTypeIds.get(2))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.furnitureTypeId").value(placedTypeIds.get(2)))
-                .andExpect(jsonPath("$.recordedOn").value(TODAY.minusDays(5).toString()));
-    }
-
-    @Test
-    void 방에_없는_가구로는_카테고리를_바꿀_수_없다() throws Exception {
+    void 수정으로_가구는_바꿀_수_없다() throws Exception {
         Member member = saveMemberWithRoom(false);
         Long itemId = createAndGetId(member, placedTypeIds.get(1));
 
-        mockMvc.perform(patch("/api/v1/items/{itemId}", itemId)
-                        .header("Authorization", bearer(member))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"furnitureTypeId\":%d,\"visibility\":\"PUBLIC\"}".formatted(notPlacedTypeId)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ITEM_FURNITURE_NOT_SELECTED"));
+        // 예전 앱이 furnitureTypeId를 보내도 오류 없이 무시한다(사진·카테고리는 수정 불가로 결정)
+        update(member, itemId, "{\"furnitureTypeId\":%d,\"memo\":\"메모\"}".formatted(placedTypeIds.get(2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.furnitureTypeId").value(placedTypeIds.get(1)))
+                .andExpect(jsonPath("$.memo").value("메모"));
     }
 
     @Test

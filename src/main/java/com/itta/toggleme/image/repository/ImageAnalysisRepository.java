@@ -53,4 +53,6 @@ public interface ImageAnalysisRepository extends JpaRepository<ImageAnalysis, Lo
     }
 
     long countByMemberIdAndStatusAndCreatedAtAfter(Long memberId, ImageAnalysisStatus status, Instant createdAt);
+
+    long countByMemberIdAndCreatedAtGreaterThanEqual(Long memberId, Instant createdAt);
 }
