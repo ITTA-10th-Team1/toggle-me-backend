@@ -30,6 +30,7 @@ docker compose up -d   # 로컬 MySQL
 | `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `DB_ROOT_PASSWORD` | 로컬 MySQL 접속 정보 |
 | `JWT_SECRET` | Base64 인코딩된 32바이트 이상 키 (`openssl rand -base64 32`) |
 | `KAKAO_APP_ID` | 카카오 개발자 콘솔의 앱 ID |
+| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | 같은 앱의 REST API 키(책 검색, 웹 카카오 로그인)와 Client Secret(콘솔에서 켰을 때만). 테스트만 돌릴 때는 비워도 된다 |
 | `GEMINI_API_KEY` | 이미지 분석용 Google AI Studio API 키. 테스트만 돌릴 때는 아무 값이나 넣어도 된다 |
 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 냉장고 AI 추천의 음식 사진 검색(NAVER API HUB 검색 API). 테스트만 돌릴 때는 비워도 된다 |
 | `S3_BUCKET`, `AWS_REGION` | 이미지 버킷과 리전. 기본값은 개발 버킷 `toggleme-dev-images`, `ap-northeast-2` |
