@@ -35,6 +35,7 @@ docker compose up -d   # 로컬 MySQL
 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 냉장고 AI 추천의 음식 사진 검색(NAVER API HUB 검색 API). 테스트만 돌릴 때는 비워도 된다 |
 | `S3_BUCKET`, `AWS_REGION` | 이미지 버킷과 리전. 기본값은 개발 버킷 `toggleme-dev-images`, `ap-northeast-2` |
 | `ADMIN_DASHBOARD_USERNAME`, `ADMIN_DASHBOARD_PASSWORD` | 관리자 대시보드 HTTP Basic 계정. 둘 중 하나라도 비어 있으면 접근이 거부된다. 둘 다 있으면 Swagger도 이 계정으로만 열린다 |
+| `METRICS_SCRAPE_USERNAME`, `METRICS_SCRAPE_PASSWORD` | Grafana Cloud 지표 수집 전용 HTTP Basic 계정. `/actuator/prometheus`만 열린다. 비우면 관리자 계정으로 수집한다 |
 
 S3 자격 증명은 `.env`가 아니라 `~/.aws/credentials`(개발용 IAM 사용자 키)에 둔다. 운영 서버는 EC2 IAM 역할을 쓴다.
 
