@@ -5,3 +5,4 @@
 | 문서 | 사용 시점 |
 | --- | --- |
 | [deployment.md](deployment.md) | main 배포, 서버·GitHub 설정, 점검, 롤백 |
+| [operations-observability.md](operations-observability.md) | 외부 API 호출량, 최근 500 오류, RDS 쿼리 부하 확인 |

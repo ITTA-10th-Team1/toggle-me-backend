@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.itta.toggleme.auth.client.KakaoProperties;
 import com.itta.toggleme.item.dto.BookRecommendationResponse;
 import java.util.List;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -18,9 +19,10 @@ import org.springframework.web.client.RestClient;
 
 class KakaoBookClientTest {
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final KakaoBookClient client = new KakaoBookClient(new KakaoProperties(1L, "rest-key", null), builder);
+    private final KakaoBookClient client = new KakaoBookClient(new KakaoProperties(1L, "rest-key", null), registry, builder);
 
     @Test
     void 표지가_https인_책만_돌려주고_키를_헤더로_보낸다() {
@@ -65,5 +67,7 @@ class KakaoBookClientTest {
                 .andRespond(withServerError());
 
         assertThatThrownBy(() -> client.search("소설", 2)).isInstanceOf(KakaoBookSearchException.class);
+        assertThat(registry.get("external.api.calls").tags("provider", "kakao", "api", "/v3/search/book")
+                .counter().count()).isEqualTo(1);
     }
 }
