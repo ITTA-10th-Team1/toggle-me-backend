@@ -34,7 +34,7 @@ public class ImageAnalysisService {
 
     // 기록 화면은 사진을 한 장씩 올려서 정상 사용에서는 닿지 않는다
     private static final int MAX_PENDING_PER_MEMBER = 3;
-    // Gemini 비용 보호. 기록은 가구마다 하루 10개(3종 30개)라 정상 사용에서는 닿지 않는다. 실패한 분석도 센다
+    // Gemini 비용 보호를 위해 실패한 분석도 하루 제한에 포함한다
     static final int DAILY_LIMIT = 30;
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
@@ -56,10 +56,15 @@ public class ImageAnalysisService {
         FurnitureType furnitureType = furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId)
                 .orElseThrow(FurnitureTypeNotFoundException::new);
         Instant pendingSince = ImageAnalysis.pendingSince(Instant.now());
-        // 더블탭·재시도로 같은 사진(같은 가구)을 다시 요청하면 진행 중이거나 끝난 분석을 그대로 돌려준다. Gemini를 다시 부르지 않는다
-        List<ImageAnalysis> reusable = imageAnalysisRepository.findReusable(memberId, imageKey, furnitureTypeId, pendingSince);
-        if (!reusable.isEmpty()) {
-            return ImageAnalysisResponse.from(reusable.getFirst());
+        // 같은 사진과 가구의 분석을 재사용한다. 자동 모드 도입 전 완료 행은 후보가 없어 새 요청에 재사용하지 않는다
+        ImageAnalysis reusable = imageAnalysisRepository.findReusable(
+                        memberId, imageKey, furnitureTypeId, pendingSince).stream()
+                .filter(analysis -> furnitureTypeId != null || analysis.getStatus() == ImageAnalysisStatus.PENDING
+                        || (analysis.getResult() != null && !analysis.getResult().candidates().isEmpty()))
+                .findFirst()
+                .orElse(null);
+        if (reusable != null) {
+            return ImageAnalysisResponse.from(reusable);
         }
         Instant startOfToday = LocalDate.now(SERVICE_ZONE).atStartOfDay(SERVICE_ZONE).toInstant();
         // ponytail: 아래 진행 중 확인과 같이 확인과 저장 사이 동시 요청은 한두 건 넘을 수 있다
