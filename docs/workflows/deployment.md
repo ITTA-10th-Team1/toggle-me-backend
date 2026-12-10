@@ -11,11 +11,18 @@ main에 병합된 코드를 운영 서버(EC2)에 배포하는 절차다.
 | 실행 | `~/toggleme`에서 Docker Compose로 app 실행 ([docker-compose.prod.yml](../../docker-compose.prod.yml)) |
 | 이미지 | `ghcr.io/itta-10th-team1/toggle-me-backend:<커밋 SHA>`, `:latest` (public 패키지) |
 | 배포 | main push → [Backend CD](../../.github/workflows/backend-cd.yml): 테스트 → 이미지 push → SSH로 `compose up -d` → 헬스체크 |
-| 이미지 | S3 `toggleme-prod-images`(비공개). EC2 IAM 역할 `toggleme-ec2-role`이 이 버킷의 Put·Get·Delete만 허용, 인스턴스 메타데이터 홉 제한 2 |
+| 이미지 | S3 `toggleme-prod-images`(비공개). EC2 IAM 역할 `toggleme-ec2-role`을 사용하며 인스턴스 메타데이터 홉 제한은 2 |
 | DB | RDS for MySQL 8.4 `toggleme-prod-db`(단일 AZ, 퍼블릭 액세스 끔). 보안 그룹 `toggleme-rds-sg`가 EC2 보안 그룹의 3306만 허용 |
 | 백업 | EBS 스냅샷(Data Lifecycle Manager) 하루 1회, 7일 보관. DB는 RDS 자동 백업 설정을 따른다 |
 
 배포 중 앱이 다시 뜨는 동안(수십 초) API는 502를 반환한다.
+
+## 이미지 버킷 IAM 권한
+
+- 이미지 객체(`arn:aws:s3:::toggleme-prod-images/images/*`)에 `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`를 허용한다.
+- 탈퇴 이미지 목록 조회를 위해 버킷(`arn:aws:s3:::toggleme-prod-images`)에 `s3:ListBucket`을 허용한다.
+  예를 들어 IAM 조건 `"StringLike": {"s3:prefix": "images/*"}`로 조회 접두사를 제한한다.
+- 버킷 버전 관리가 켜져 있으면 현재 삭제 방식은 삭제 마커를 추가하므로 이전 객체 버전이 남는다.
 
 ## 서버 .env
 
@@ -29,6 +36,7 @@ main에 병합된 코드를 운영 서버(EC2)에 배포하는 절차다.
 | `DB_USERNAME`, `DB_PASSWORD` | 필수 | 앱용 DB 계정 |
 | `JWT_SECRET` | 필수 | Base64 32바이트 이상, 로컬과 다른 값 |
 | `KAKAO_APP_ID` | 필수 | 카카오 앱 ID |
+| `KAKAO_ADMIN_KEY` | 필수 | 회원 탈퇴 시 카카오 연결 해제에 사용한다. 서버 `.env`에 설정한 뒤 배포한다. |
 | `GEMINI_API_KEY` | 필수 | 이미지 분석용 Gemini API 키(유료 등급 프로젝트. 무료 등급은 입력 데이터가 제품 개선에 쓰일 수 있다) |
 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 선택 | 냉장고 AI 추천의 음식 사진 검색(NAVER API HUB 검색 API). 비우면 추천 사진이 모두 빠진다 |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | 필수 | 인증 메일(가입·비밀번호 재설정) 발송용 Gmail SMTP 계정과 앱 비밀번호. 비어 있으면 앱이 기동하지 않는다 |

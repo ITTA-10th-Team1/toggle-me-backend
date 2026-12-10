@@ -36,11 +36,12 @@ class ImageAnalysisServiceTest {
     private final ImageService imageService = mock(ImageService.class);
     private final ImageAnalysisRepository imageAnalysisRepository = mock(ImageAnalysisRepository.class);
     private final FurnitureTypeRepository furnitureTypeRepository = mock(FurnitureTypeRepository.class);
+    private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final ImageAnalysisService imageAnalysisService = new ImageAnalysisService(
             imageService,
             mock(ImageAnalysisWorker.class),
             imageAnalysisRepository,
-            mock(MemberRepository.class),
+            memberRepository,
             furnitureTypeRepository,
             mock(ThreadPoolTaskExecutor.class),
             mock(ThreadPoolTaskExecutor.class)

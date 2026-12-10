@@ -42,6 +42,8 @@ public enum ErrorCode {
     MEMBER_PROFILE_REQUIRED(HttpStatus.CONFLICT, "프로필 설정을 먼저 완료해야 합니다."),
     MEMBER_ONBOARDING_ALREADY_COMPLETED(HttpStatus.CONFLICT, "온보딩이 완료된 회원은 프로필을 변경할 수 없습니다."),
     MEMBER_ONBOARDING_REQUIRED(HttpStatus.CONFLICT, "온보딩을 먼저 완료해야 합니다."),
+    // 401이면 앱이 토큰 재발급 흐름을 타므로 400으로 둔다
+    WITHDRAWAL_REAUTH_FAILED(HttpStatus.BAD_REQUEST, "본인 확인에 실패했습니다. 다시 시도해 주세요."),
 
     // follow
     FOLLOW_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 팔로우할 수 없습니다."),

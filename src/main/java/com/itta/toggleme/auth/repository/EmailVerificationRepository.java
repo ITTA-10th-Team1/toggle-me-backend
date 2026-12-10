@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface EmailVerificationRepository extends JpaRepository<EmailVerification, Long> {
 
@@ -23,4 +25,9 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
     Optional<EmailVerification> findByTokenHashForUpdate(String tokenHash);
 
     long countByEmailAndPurposeAndCreatedAtAfter(String email, EmailVerificationPurpose purpose, Instant since);
+
+    // 회원 탈퇴. 인증 기록은 이메일로만 묶여 있다
+    @Modifying
+    @Query("delete from EmailVerification e where e.email = :email")
+    void deleteAllByEmail(@Param("email") String email);
 }
