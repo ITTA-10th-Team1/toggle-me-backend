@@ -14,6 +14,10 @@ MVP 범위 문서에는 "Spring AI + GPT"로 적혀 있었지만, iPhone 기본 
 - 모델은 Gemini 3.1 Flash-Lite(`gemini-3.1-flash-lite`) 하나를 쓴다. Spring AI의 Google GenAI 스타터로 연결한다
 - 사진 형식별로 모델을 나누지 않는다. 같은 사진이 OS(형식)에 따라 다른 태그 어휘를 갖게 되어 방 태그 집계가 갈린다
 - 분석은 비동기로 한다. `POST /api/v1/images/analysis`가 202와 `analysisId`를 주고, 앱은 같은 화면에서 `GET`으로 결과를 조회한다
+- `furnitureTypeId`를 비우면 Gemini 호출 한 번으로 가구 후보 최대 2개와 후보별 태그를 반환한다.
+  맞는 가구가 없거나 사람 얼굴 중심의 셀카는 박스 후보 하나를 반환한다
+- 자동 분석의 `result.tags`와 `result.searchQueries`에는 1순위 후보 값이 들어간다.
+  가구를 지정한 요청과 예전에 저장한 결과의 `result.candidates`는 빈 목록이다
 - 60초 안에 끝나지 않으면 `FAILED`로 응답하고, 앱은 태그 없이 기록을 이어간다
 - JPEG·PNG는 Gemini가 S3 presigned URL을 직접 읽고, HEIC는 서버가 바이트로 보낸다(동시 1건)
 
