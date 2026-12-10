@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -55,4 +56,9 @@ public interface ImageAnalysisRepository extends JpaRepository<ImageAnalysis, Lo
     long countByMemberIdAndStatusAndCreatedAtAfter(Long memberId, ImageAnalysisStatus status, Instant createdAt);
 
     long countByMemberIdAndCreatedAtGreaterThanEqual(Long memberId, Instant createdAt);
+
+    // 회원 탈퇴
+    @Modifying
+    @Query("delete from ImageAnalysis a where a.member.id = :memberId")
+    void deleteAllByMemberId(@Param("memberId") Long memberId);
 }

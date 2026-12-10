@@ -9,6 +9,8 @@ import com.itta.toggleme.image.exception.ImageAnalysisNotFoundException;
 import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
@@ -78,8 +80,10 @@ public class ImageAnalysisService {
         if (executor.getThreadPoolExecutor().getQueue().remainingCapacity() == 0) {
             throw new ImageAnalysisBusyException();
         }
+        // 탈퇴 뒤 남은 Access Token(최대 30분)으로 요청하면 FK 오류(500) 대신 404로 끝낸다
+        Member member = memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
         ImageAnalysis analysis = imageAnalysisRepository.save(
-                ImageAnalysis.request(memberRepository.getReferenceById(memberId), imageKey, furnitureType));
+                ImageAnalysis.request(member, imageKey, furnitureType));
         Long analysisId = analysis.getId();
         // 커밋 전에 작업이 시작되면 워커가 행을 찾지 못한다
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

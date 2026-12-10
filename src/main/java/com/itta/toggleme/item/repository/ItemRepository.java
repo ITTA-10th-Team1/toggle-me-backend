@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -110,4 +111,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             order by item.id asc
             """)
     List<Item> findMyItemsOldest(@Param("memberId") Long memberId, @Param("cursor") Long cursor, Limit limit);
+
+    // 회원 탈퇴. item_tag는 FK ON DELETE CASCADE로 같이 지워진다
+    @Modifying
+    @Query("delete from Item i where i.member.id = :memberId")
+    void deleteAllByMemberId(@Param("memberId") Long memberId);
 }

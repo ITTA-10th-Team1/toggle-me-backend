@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,4 +33,9 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     );
 
     Optional<Room> findFirstByOwnerIdOrderById(Long ownerId);
+
+    // 회원 탈퇴
+    @Modifying
+    @Query("delete from Room r where r.owner.id = :ownerId")
+    void deleteAllByOwnerId(@Param("ownerId") Long ownerId);
 }
