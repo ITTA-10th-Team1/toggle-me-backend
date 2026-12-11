@@ -29,7 +29,7 @@ public class PasswordResetService {
     @Transactional
     public void requestCode(String rawEmail) {
         String email = LocalAccount.normalizeEmail(rawEmail);
-        if (findActiveAccount(email) != null) {
+        if (findRegisteredAccount(email) != null) {
             emailVerificationService.issueCode(email, EmailVerificationPurpose.PASSWORD_RESET);
         }
     }
@@ -38,7 +38,7 @@ public class PasswordResetService {
     @Transactional(noRollbackFor = BusinessException.class)
     public void resetPassword(String rawEmail, String code, String newPassword) {
         String email = LocalAccount.normalizeEmail(rawEmail);
-        LocalAccount account = findActiveAccount(email);
+        LocalAccount account = findRegisteredAccount(email);
         if (account == null) {
             // 계정이 없는 이메일도 코드가 틀린 것과 같은 응답을 준다
             throw new EmailVerificationCodeInvalidException();
@@ -51,9 +51,9 @@ public class PasswordResetService {
         tokenService.revokeAll(account.getMember().getId());
     }
 
-    private LocalAccount findActiveAccount(String email) {
+    private LocalAccount findRegisteredAccount(String email) {
         return localAccountRepository.findWithMemberByEmail(email)
-                .filter(account -> account.getMember().getStatus() == MemberStatus.ACTIVE)
+                .filter(account -> account.getMember().getStatus() != MemberStatus.WITHDRAWN)
                 .orElse(null);
     }
 }

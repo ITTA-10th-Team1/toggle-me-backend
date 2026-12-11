@@ -64,6 +64,12 @@
         .stack { display: grid; gap: 24px; }
         .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
         .panel > .muted { margin-bottom: 12px; }
+        .reports { margin-bottom: 24px; }
+        .reports-table { overflow-x: auto; }
+        .reports-table td { white-space: normal; overflow-wrap: anywhere; }
+        .reports-table td:last-child { white-space: nowrap; }
+        .reports .controls { margin-top: 12px; align-items: center; }
+        #reports-status { color: var(--danger); }
 
         table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -118,6 +124,22 @@
         <div class="card"><dt>AI 분석 성공률</dt><dd><span class="value" id="analysis-rate">—</span><span class="caption" id="analysis-caption"></span></dd></div>
         <div class="card"><dt>AI 평균 소요</dt><dd><span class="value" id="analysis-time">—</span><span class="caption" id="analysis-time-caption"></span></dd></div>
     </dl>
+
+    <section class="panel reports" aria-labelledby="reports-title">
+        <h2 id="reports-title">대기 신고</h2>
+        <p id="reports-status" role="status"></p>
+        <div class="reports-table">
+            <table>
+                <thead><tr><th>대상</th><th>신고 사유</th><th>처리</th></tr></thead>
+                <tbody id="reports"></tbody>
+            </table>
+        </div>
+        <div class="controls">
+            <button id="reports-previous" type="button" disabled>이전</button>
+            <span id="reports-page" class="muted"></span>
+            <button id="reports-next" type="button" disabled>다음</button>
+        </div>
+    </section>
 
     <div class="columns">
         <section class="panel" aria-labelledby="daily-title">
@@ -264,6 +286,90 @@
             refresh.disabled = false;
         }
     }
+
+    const reasonLabels = {
+        SPAM: "스팸", SEXUAL: "음란", VIOLENCE: "폭력", HATE: "혐오", CHILD_SAFETY: "아동 안전", OTHER: "기타"
+    };
+    let reportPage = 0;
+
+    function reportRow(report) {
+        const target = report.target;
+        const label = target.deleted ? "삭제됨" : [target.nickname, `@${target.handle}`].filter(Boolean).join(" ");
+        const targetCell = cell(label);
+        if (target.imageUrl) {
+            const image = document.createElement("a");
+            image.textContent = "사진 보기";
+            image.href = target.imageUrl;
+            image.target = "_blank";
+            image.rel = "noopener noreferrer";
+            targetCell.append(document.createElement("br"), image);
+        }
+        for (const text of [target.memo, target.tags.map(tag => `#${tag}`).join(" ")].filter(Boolean)) {
+            const line = document.createElement("p");
+            line.textContent = text;
+            targetCell.append(line);
+        }
+
+        const reasons = report.reasons.map(reason => `${reasonLabels[reason.reason]} ${reason.count}건`).join(", ");
+        const reasonCell = cell(`${reasonLabels[report.reason]} · 총 ${report.reportCount}건 (${reasons})`);
+        if (report.detail) {
+            const detail = document.createElement("p");
+            detail.textContent = report.detail;
+            reasonCell.append(detail);
+        }
+
+        const actions = cell("");
+        const buttons = [];
+        for (const [action, text] of [["hide", report.targetType === "MEMBER" ? "정지" : "숨김"], ["dismiss", "기각"]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = text;
+            button.disabled = action === "hide" && target.deleted;
+            button.addEventListener("click", async () => {
+                buttons.forEach(control => control.disabled = true);
+                try {
+                    const result = await fetch(`/api/v1/admin/reports/${report.id}/${action}`, {
+                        method: "POST", credentials: "same-origin"
+                    });
+                    if (!result.ok) throw new Error();
+                    await loadReports(reportPage);
+                } catch {
+                    $("#reports-status").textContent = "신고를 처리하지 못했습니다.";
+                    buttons.forEach(control => control.disabled = control.dataset.disabled === "true");
+                }
+            });
+            button.dataset.disabled = String(button.disabled);
+            buttons.push(button);
+            actions.append(button, " ");
+        }
+        return row(targetCell, reasonCell, actions);
+    }
+
+    async function loadReports(page = 0) {
+        $("#reports-status").textContent = "";
+        try {
+            const response = await fetch(`/api/v1/admin/reports?status=PENDING&page=${page}`, {
+                credentials: "same-origin"
+            });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (data.content.length === 0 && page > 0) return loadReports(page - 1);
+            reportPage = data.page.number;
+            $("#reports").replaceChildren(...data.content.map(reportRow));
+            $("#reports-page").textContent = data.page.totalPages === 0
+                ? "대기 중인 신고가 없습니다."
+                : `${reportPage + 1} / ${data.page.totalPages}`;
+            $("#reports-previous").disabled = reportPage === 0;
+            $("#reports-next").disabled = reportPage + 1 >= data.page.totalPages;
+        } catch {
+            $("#reports-status").textContent = "대기 신고를 불러오지 못했습니다.";
+        }
+    }
+
+    $("#reports-previous").addEventListener("click", () => loadReports(reportPage - 1));
+    $("#reports-next").addEventListener("click", () => loadReports(reportPage + 1));
+    $("#refresh").addEventListener("click", () => loadReports(reportPage));
+    loadReports();
 
     $("#refresh").addEventListener("click", load);
     $("#days").addEventListener("change", load);

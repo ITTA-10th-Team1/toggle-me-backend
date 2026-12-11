@@ -42,6 +42,8 @@ public class TokenService {
         RefreshToken savedToken = refreshTokenRepository.findByTokenHashForUpdate(hash(refreshToken))
                 .orElseThrow(InvalidRefreshTokenException::new);
 
+        savedToken.getMember().requireNotSuspended();
+
         if (savedToken.isRevoked()) {
             refreshTokenRepository.revokeAllActiveInSession(savedToken.getSessionId(), now);
             throw new InvalidRefreshTokenException();
@@ -68,6 +70,7 @@ public class TokenService {
     }
 
     private TokenResponse issue(Member member, String sessionId) {
+        member.requireNotSuspended();
         String accessToken = jwtTokenProvider.createAccessToken(member.getId());
         String refreshToken = generateRefreshToken();
         Instant expiresAt = Instant.now().plus(jwtProperties.refreshTokenExpiry());

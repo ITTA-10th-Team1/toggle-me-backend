@@ -37,7 +37,7 @@ class DashboardServiceTest {
     void 탈퇴_회원을_뺀_전체_수와_한국_날짜별_신규_회원과_기록을_집계한다() {
         LocalDate today = LocalDate.now(KST);
 
-        when(memberRepository.countByStatus(MemberStatus.ACTIVE)).thenReturn(12L);
+        when(memberRepository.countByStatusNot(MemberStatus.WITHDRAWN)).thenReturn(12L);
         when(roomRepository.count()).thenReturn(9L);
         when(itemRepository.count()).thenReturn(34L);
         when(followRepository.count()).thenReturn(7L);
@@ -62,10 +62,12 @@ class DashboardServiceTest {
 
     @Test
     void 퍼널은_기록한_날짜가_2일_이상인_회원을_재방문으로_센다() {
-        when(memberRepository.countByStatusAndCreatedAtGreaterThanEqual(eq(MemberStatus.ACTIVE), any())).thenReturn(5L);
-        when(memberRepository.countByStatusAndProfileCompletedTrueAndCreatedAtGreaterThanEqual(eq(MemberStatus.ACTIVE), any()))
+        when(memberRepository.countByStatusNotAndCreatedAtGreaterThanEqual(eq(MemberStatus.WITHDRAWN), any()))
+                .thenReturn(5L);
+        when(memberRepository.countByStatusNotAndProfileCompletedTrueAndCreatedAtGreaterThanEqual(
+                eq(MemberStatus.WITHDRAWN), any()))
                 .thenReturn(4L);
-        when(itemRepository.countRecordedDaysPerMemberJoinedSince(any(), eq(MemberStatus.ACTIVE)))
+        when(itemRepository.countRecordedDaysPerMemberJoinedSince(any(), eq(MemberStatus.WITHDRAWN)))
                 .thenReturn(List.of(1L, 2L, 3L));
 
         var funnel = dashboardService.getDashboard(7).funnel();

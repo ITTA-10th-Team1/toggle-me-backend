@@ -52,6 +52,7 @@ class DashboardQueryTest {
         FurnitureType furniture = furnitureTypeRepository.save(
                 FurnitureType.create(UUID.randomUUID().toString(), "대시보드 가구", 999));
         Member returned = member(true);
+        returned.suspend();
         Member recordedOnce = member(true);
         member(false);
         LocalDate today = LocalDate.now();
@@ -70,6 +71,7 @@ class DashboardQueryTest {
 
         DashboardResponse after = dashboardService.getDashboard(7);
 
+        assertThat(after.summary().members() - before.summary().members()).isEqualTo(3);
         assertThat(after.funnel().signedUp() - before.funnel().signedUp()).isEqualTo(3);
         assertThat(after.funnel().profileCompleted() - before.funnel().profileCompleted()).isEqualTo(2);
         assertThat(after.funnel().recorded() - before.funnel().recorded()).isEqualTo(2);

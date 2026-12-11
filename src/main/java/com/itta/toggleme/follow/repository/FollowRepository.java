@@ -25,21 +25,35 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     @Query("delete from Follow f where f.follower.id = :followerId and f.followee.id = :followeeId")
     void deleteByFollowerIdAndFolloweeId(@Param("followerId") Long followerId, @Param("followeeId") Long followeeId);
 
+    @Modifying
+    @Query("""
+            delete from Follow f
+            where (f.follower.id = :firstId and f.followee.id = :secondId)
+               or (f.follower.id = :secondId and f.followee.id = :firstId)
+            """)
+    void deleteBetween(Long firstId, Long secondId);
+
     @Query("""
             select count(f) from Follow f
             where f.followee.id = :memberId and f.follower.status = 'ACTIVE'
               and exists (select 1 from Room r where r.owner = f.follower
                           and r.status = 'ACTIVE' and r.visibility = 'SOCIAL_ON')
+              and not exists (select 1 from MemberBlock b
+                              where (b.blocker.id = :viewerId and b.blocked = f.follower)
+                                 or (b.blocked.id = :viewerId and b.blocker = f.follower))
             """)
-    long countFollowers(@Param("memberId") Long memberId);
+    long countFollowers(@Param("memberId") Long memberId, @Param("viewerId") Long viewerId);
 
     @Query("""
             select count(f) from Follow f
             where f.follower.id = :memberId and f.followee.status = 'ACTIVE'
               and exists (select 1 from Room r where r.owner = f.followee
                           and r.status = 'ACTIVE' and r.visibility = 'SOCIAL_ON')
+              and not exists (select 1 from MemberBlock b
+                              where (b.blocker.id = :viewerId and b.blocked = f.followee)
+                                 or (b.blocked.id = :viewerId and b.blocker = f.followee))
             """)
-    long countFollowing(@Param("memberId") Long memberId);
+    long countFollowing(@Param("memberId") Long memberId, @Param("viewerId") Long viewerId);
 
     // ponytail: 페이지 없이 전부 준다. 팔로워가 수백 명을 넘으면 커서 페이지로 바꾼다
     @Query("""
@@ -47,16 +61,22 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
             where f.followee.id = :memberId and f.follower.status = 'ACTIVE'
               and exists (select 1 from Room r where r.owner = f.follower
                           and r.status = 'ACTIVE' and r.visibility = 'SOCIAL_ON')
+              and not exists (select 1 from MemberBlock b
+                              where (b.blocker.id = :viewerId and b.blocked = f.follower)
+                                 or (b.blocked.id = :viewerId and b.blocker = f.follower))
             order by f.id desc
             """)
-    List<Member> findFollowers(@Param("memberId") Long memberId);
+    List<Member> findFollowers(@Param("memberId") Long memberId, @Param("viewerId") Long viewerId);
 
     @Query("""
             select f.followee from Follow f
             where f.follower.id = :memberId and f.followee.status = 'ACTIVE'
               and exists (select 1 from Room r where r.owner = f.followee
                           and r.status = 'ACTIVE' and r.visibility = 'SOCIAL_ON')
+              and not exists (select 1 from MemberBlock b
+                              where (b.blocker.id = :viewerId and b.blocked = f.followee)
+                                 or (b.blocked.id = :viewerId and b.blocker = f.followee))
             order by f.id desc
             """)
-    List<Member> findFollowing(@Param("memberId") Long memberId);
+    List<Member> findFollowing(@Param("memberId") Long memberId, @Param("viewerId") Long viewerId);
 }
