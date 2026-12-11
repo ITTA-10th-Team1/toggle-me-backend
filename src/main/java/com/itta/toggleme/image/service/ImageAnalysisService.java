@@ -10,6 +10,7 @@ import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
@@ -45,11 +46,13 @@ public class ImageAnalysisService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final ThreadPoolTaskExecutor urlImageAnalysisExecutor;
     private final ThreadPoolTaskExecutor inlineImageAnalysisExecutor;
+    private final ConsentService consentService;
 
     // ponytail: 대기열은 메모리에만 있어 서버가 재시작되면 남은 요청은 60초 뒤 실패로 보인다.
     // 재시작에도 이어서 처리해야 하면 PENDING 행을 주기적으로 다시 꺼내는 방식으로 바꾼다
     @Transactional
     public ImageAnalysisResponse requestAnalysis(Long memberId, String imageKey, Long furnitureTypeId) {
+        consentService.requireAiPhoto(memberId);
         if (!imageService.isUploadedBy(memberId, imageKey)) {
             throw new ImageInvalidException();
         }

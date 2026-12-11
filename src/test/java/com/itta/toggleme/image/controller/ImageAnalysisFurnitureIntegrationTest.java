@@ -12,11 +12,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.image.service.ImageAnalysisWorker;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.member.domain.ConsentType;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.jayway.jsonpath.JsonPath;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,9 @@ class ImageAnalysisFurnitureIntegrationTest {
     private MemberRepository memberRepository;
 
     @Autowired
+    private ConsentService consentService;
+
+    @Autowired
     private FurnitureTypeRepository furnitureTypeRepository;
 
     @MockitoBean
@@ -64,6 +70,7 @@ class ImageAnalysisFurnitureIntegrationTest {
         given(imageService.isUploadedBy(anyLong(), anyString())).willReturn(true);
         memberId = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러")).getId();
+        consentService.agree(memberId, Set.of(ConsentType.AI_PHOTO));
         fridgeId = furnitureTypeRepository.save(FurnitureType.create("fridge_" + suffix(), "냉장고", 1)).getId();
         mirrorId = furnitureTypeRepository.save(FurnitureType.create("mirror_" + suffix(), "거울", 2)).getId();
     }

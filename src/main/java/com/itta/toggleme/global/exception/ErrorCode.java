@@ -42,6 +42,9 @@ public enum ErrorCode {
     MEMBER_PROFILE_REQUIRED(HttpStatus.CONFLICT, "프로필 설정을 먼저 완료해야 합니다."),
     MEMBER_ONBOARDING_ALREADY_COMPLETED(HttpStatus.CONFLICT, "온보딩이 완료된 회원은 프로필을 변경할 수 없습니다."),
     MEMBER_ONBOARDING_REQUIRED(HttpStatus.CONFLICT, "온보딩을 먼저 완료해야 합니다."),
+    CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "필수 동의를 먼저 완료해야 합니다."),
+    CONSENT_REQUIRED_TYPE(HttpStatus.BAD_REQUEST, "필수 동의는 철회할 수 없습니다. 회원 탈퇴를 이용해 주세요."),
+    AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "사진 분석을 위해 AI 사진 처리에 동의해야 합니다."),
 
     // follow
     FOLLOW_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 팔로우할 수 없습니다."),

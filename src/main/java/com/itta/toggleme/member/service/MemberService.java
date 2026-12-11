@@ -2,6 +2,7 @@ package com.itta.toggleme.member.service;
 
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.dto.HandleUnavailableReason;
+import com.itta.toggleme.member.dto.MemberResponse;
 import com.itta.toggleme.member.exception.HandleAlreadyExistsException;
 import com.itta.toggleme.member.exception.HandleInvalidException;
 import com.itta.toggleme.member.exception.HandleReservedException;
@@ -40,6 +41,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final RoomService roomService;
+    private final ConsentService consentService;
     private final SecureRandom random = new SecureRandom();
 
     @Transactional
@@ -52,6 +54,7 @@ public class MemberService {
     public Long completeOnboarding(Long memberId) {
         // 트랜잭션의 첫 DB 읽기여야 동시 요청이 앞선 요청이 만든 방을 본다. 앞에 일반 조회를 추가하지 말 것
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        consentService.requireRequired(memberId);
         if (!member.isProfileCompleted()) {
             throw new MemberProfileRequiredException();
         }
@@ -75,6 +78,10 @@ public class MemberService {
         return memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
     }
 
+    public MemberResponse getMemberResponse(Long memberId) {
+        return toResponse(getMember(memberId));
+    }
+
     public HandleAvailability checkHandleAvailability(Long memberId, String candidate) {
         Member member = getMember(memberId);
         String handle = normalizeHandle(candidate);
@@ -90,7 +97,7 @@ public class MemberService {
     }
 
     @Transactional
-    public Member updateProfile(Long memberId, String rawHandle, String rawNickname) {
+    public MemberResponse updateProfile(Long memberId, String rawHandle, String rawNickname) {
         Member member = getMember(memberId);
         if (member.isProfileCompleted() && member.isOnboardingCompleted()) {
             throw new MemberOnboardingAlreadyCompletedException();
@@ -113,7 +120,12 @@ public class MemberService {
         } catch (DataIntegrityViolationException e) {
             throw new HandleAlreadyExistsException();
         }
-        return member;
+        return toResponse(member);
+    }
+
+    private MemberResponse toResponse(Member member) {
+        ConsentService.ConsentStatus status = consentService.getStatus(member.getId());
+        return MemberResponse.from(member, status.missingConsents(), status.aiPhotoConsented());
     }
 
     private String normalizeHandle(String candidate) {

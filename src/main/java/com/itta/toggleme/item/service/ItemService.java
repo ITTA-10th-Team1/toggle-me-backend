@@ -19,6 +19,7 @@ import com.itta.toggleme.item.service.handler.ItemRecordHandler;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.RoomStatus;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
@@ -58,6 +59,7 @@ public class ItemService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
+    private final ConsentService consentService;
     private final Map<String, ItemRecordHandler> handlers;
 
     public ItemService(
@@ -67,6 +69,7 @@ public class ItemService {
             FurnitureTypeRepository furnitureTypeRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
+            ConsentService consentService,
             List<ItemRecordHandler> handlers
     ) {
         this.itemRepository = itemRepository;
@@ -75,6 +78,7 @@ public class ItemService {
         this.furnitureTypeRepository = furnitureTypeRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
+        this.consentService = consentService;
         // 같은 가구 code의 핸들러가 둘이면 기동할 때 실패한다
         this.handlers = handlers.stream()
                 .collect(Collectors.toMap(ItemRecordHandler::furnitureCode, Function.identity()));
@@ -116,9 +120,10 @@ public class ItemService {
 
     @Transactional
     public Item record(Long memberId, ItemCreateRequest request) {
-        List<String> tagNames = normalizeTags(request.tags());
         // 회원 행을 잠가 같은 회원의 동시 등록이 가구별 개수 제한을 넘지 않게 하고, 같은 이미지 키가 동시에 쓰이는 것도 막는다
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        consentService.requireRequired(memberId);
+        List<String> tagNames = normalizeTags(request.tags());
         FurnitureType furnitureType = furnitureTypeRepository.findById(request.furnitureTypeId())
                 .orElseThrow(FurnitureTypeNotFoundException::new);
         ItemRecordHandler handler = handlers.get(furnitureType.getCode());
