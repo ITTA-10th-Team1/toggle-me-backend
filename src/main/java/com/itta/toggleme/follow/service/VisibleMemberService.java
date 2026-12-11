@@ -3,6 +3,7 @@ package com.itta.toggleme.follow.service;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.MemberStatus;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
+import com.itta.toggleme.member.repository.MemberBlockRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.domain.RoomStatus;
 import com.itta.toggleme.room.domain.RoomVisibility;
@@ -22,16 +23,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class VisibleMemberService {
 
     private final MemberRepository memberRepository;
+    private final MemberBlockRepository memberBlockRepository;
     private final RoomRepository roomRepository;
 
     // 고유 ID는 소문자로 저장되므로 주소에 대문자가 섞여도 찾는다
     public Member find(Long viewerId, String handle) {
-        Member member = memberRepository.findByHandleAndStatus(handle.strip().toLowerCase(Locale.ROOT), MemberStatus.ACTIVE)
+        Member member = memberRepository.findByHandleAndStatus(
+                        handle.strip().toLowerCase(Locale.ROOT), MemberStatus.ACTIVE)
                 .orElseThrow(MemberNotFoundException::new);
-        if (!member.getId().equals(viewerId) && !isRoomPublic(member.getId())) {
+        requireVisible(viewerId, member);
+        return member;
+    }
+
+    public void requireVisible(Long viewerId, Member member) {
+        Long targetId = member.getId();
+        if (member.getStatus() != MemberStatus.ACTIVE
+                || (!targetId.equals(viewerId)
+                    && (memberBlockRepository.existsBetween(viewerId, targetId) || !isRoomPublic(targetId)))) {
             throw new MemberNotFoundException();
         }
-        return member;
     }
 
     public boolean isRoomPublic(Long memberId) {

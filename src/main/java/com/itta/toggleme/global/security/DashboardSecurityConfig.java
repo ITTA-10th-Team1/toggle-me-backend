@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -15,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
+import org.springframework.web.cors.CorsConfiguration;
 
 @Configuration
 public class DashboardSecurityConfig {
@@ -45,7 +47,10 @@ public class DashboardSecurityConfig {
                     .build());
         }
 
-        List<String> paths = new ArrayList<>(List.of("/admin.html", "/api/v1/admin/dashboard", "/actuator/prometheus"));
+        List<String> paths = new ArrayList<>(List.of(
+                "/admin.html", "/api/v1/admin/dashboard", "/actuator/prometheus",
+                "/api/v1/admin/reports", "/api/v1/admin/reports/**",
+                "/api/v1/admin/items/*/unhide", "/api/v1/admin/members/*/unsuspend"));
         // 관리자 계정이 있는 환경(운영)에서는 swagger도 관리자만 본다. 계정이 없는 로컬은 기본 체인에서 그대로 열린다
         if (dashboardAccountSet) {
             paths.addAll(List.of("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"));
@@ -53,6 +58,9 @@ public class DashboardSecurityConfig {
 
         http
                 .securityMatcher(paths.toArray(String[]::new))
+                // 브라우저가 저장한 Basic 인증으로 다른 사이트에서 관리자 POST를 실행하지 못하게 한다
+                .cors(cors -> cors.configurationSource(
+                        request -> HttpMethod.POST.matches(request.getMethod()) ? new CorsConfiguration() : null))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/prometheus").hasAnyRole("DASHBOARD", "METRICS")

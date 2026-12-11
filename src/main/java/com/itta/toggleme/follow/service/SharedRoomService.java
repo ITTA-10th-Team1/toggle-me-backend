@@ -21,7 +21,8 @@ public class SharedRoomService {
     private final ItemService itemService;
 
     public SharedRoomResponse getRoom(Long viewerId, String handle) {
-        return roomService.getSharedRoom(visibleMemberService.find(viewerId, handle).getId());
+        Long ownerId = visibleMemberService.find(viewerId, handle).getId();
+        return roomService.getSharedRoom(ownerId, ownerId.equals(viewerId));
     }
 
     public List<ItemResponse> getItems(Long viewerId, String handle, Long furnitureTypeId, Long before) {

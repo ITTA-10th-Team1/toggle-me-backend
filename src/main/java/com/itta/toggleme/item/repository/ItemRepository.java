@@ -3,23 +3,36 @@ package com.itta.toggleme.item.repository;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.member.domain.MemberStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
 
+    String OWNER_CAN_SEE = " (item.hiddenReason is null "
+            + "or item.hiddenReason not in ('CHILD_SAFETY', 'ADMIN_CHILD_SAFETY')) ";
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select item from Item item where item.id = :id")
+    Optional<Item> findByIdForUpdate(Long id);
+
+    @Query("select item from Item item where item.member.id = :memberId and item.furnitureType.id = :furnitureTypeId "
+            + "and item.recordedOn = :recordedOn and " + OWNER_CAN_SEE + "order by item.id")
     List<Item> findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
             Long memberId,
             Long furnitureTypeId,
             LocalDate recordedOn
     );
 
+    @Query("select item from Item item where item.member.id = :memberId and item.furnitureType.id = :furnitureTypeId "
+            + "and item.recordedOn between :from and :to and " + OWNER_CAN_SEE + "order by item.recordedOn, item.id")
     List<Item> findAllByMemberIdAndFurnitureTypeIdAndRecordedOnBetweenOrderByRecordedOnAscIdAsc(
             Long memberId,
             Long furnitureTypeId,
@@ -31,6 +44,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     boolean existsByImageKey(String imageKey);
 
+    @Query("select count(item) from Item item where item.member.id = :memberId and item.visibility = :visibility "
+            + "and item.recordedOn between :from and :to and " + OWNER_CAN_SEE)
     long countByMemberIdAndVisibilityAndRecordedOnBetween(
             Long memberId, ItemVisibility visibility, LocalDate from, LocalDate to);
 
@@ -42,10 +57,11 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     // 기간 안에 가입한 회원마다 기록한 서로 다른 날짜 수. 기록이 없는 회원은 행이 없다
     @Query("""
             select count(distinct item.recordedOn) from Item item
-            where item.member.createdAt >= :from and item.member.status = :status
+            where item.member.createdAt >= :from and item.member.status <> :excludedStatus
             group by item.member.id
             """)
-    List<Long> countRecordedDaysPerMemberJoinedSince(@Param("from") Instant from, @Param("status") MemberStatus status);
+    List<Long> countRecordedDaysPerMemberJoinedSince(
+            @Param("from") Instant from, @Param("excludedStatus") MemberStatus excludedStatus);
 
     // 사용 중인 가구마다 기간 안의 기록 수. 기록이 없는 가구도 0으로 나온다
     @Query("""
@@ -70,7 +86,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("""
             select item from Item item
             where item.member.id = :ownerId and item.furnitureType.id = :furnitureTypeId
-              and (:includePrivate = true or item.visibility = 'PUBLIC')
+              and ((:includePrivate = true and """ + OWNER_CAN_SEE + """
+                   ) or (item.visibility = 'PUBLIC' and item.hiddenReason is null))
               and (:before is null or item.id < :before)
             order by item.id desc
             """)
@@ -87,6 +104,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             select item from Item item
             where item.member.id = :memberId and item.furnitureType.id = :furnitureTypeId
               and (:cursor is null or item.id > :cursor)
+              and """ + OWNER_CAN_SEE + """
             order by item.id asc
             """)
     List<Item> findMyItemsByFurnitureOldest(
@@ -100,6 +118,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("""
             select item from Item item
             where item.member.id = :memberId and (:cursor is null or item.id < :cursor)
+              and """ + OWNER_CAN_SEE + """
             order by item.id desc
             """)
     List<Item> findMyItemsLatest(@Param("memberId") Long memberId, @Param("cursor") Long cursor, Limit limit);
@@ -107,6 +126,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("""
             select item from Item item
             where item.member.id = :memberId and (:cursor is null or item.id > :cursor)
+              and """ + OWNER_CAN_SEE + """
             order by item.id asc
             """)
     List<Item> findMyItemsOldest(@Param("memberId") Long memberId, @Param("cursor") Long cursor, Limit limit);

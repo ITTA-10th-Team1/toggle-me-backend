@@ -102,6 +102,19 @@ class PasswordResetIntegrationTest {
     }
 
     @Test
+    void 정지된_회원은_비밀번호를_재설정해도_로그인할_수_없다() throws Exception {
+        Account account = signUpAccount();
+        jdbcTemplate.update("update member set status = 'SUSPENDED' where id = "
+                + "(select member_id from local_account where email = ?)", account.email());
+
+        requestCode(account.email()).andExpect(status().isNoContent());
+        reset(account.email(), sentResetCode(account.email()), NEW_PASSWORD).andExpect(status().isNoContent());
+
+        login(account.loginId(), NEW_PASSWORD).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEMBER_SUSPENDED"));
+    }
+
+    @Test
     void 같은_이메일로_60초_안에_다시_요청하면_429를_반환한다() throws Exception {
         Account account = signUpAccount();
         requestCode(account.email()).andExpect(status().isNoContent());

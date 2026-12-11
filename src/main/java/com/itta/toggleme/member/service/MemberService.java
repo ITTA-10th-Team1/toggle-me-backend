@@ -1,5 +1,6 @@
 package com.itta.toggleme.member.service;
 
+import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.dto.HandleUnavailableReason;
 import com.itta.toggleme.member.exception.HandleAlreadyExistsException;
@@ -40,11 +41,14 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final RoomService roomService;
+    private final DisallowedWordFilter disallowedWordFilter;
     private final SecureRandom random = new SecureRandom();
 
     @Transactional
     public Member register(String nickname) {
-        Member member = Member.create(generateUniqueHandle(), normalizeNickname(nickname));
+        String normalizedNickname = normalizeNickname(nickname);
+        disallowedWordFilter.validate(normalizedNickname);
+        Member member = Member.create(generateUniqueHandle(), normalizedNickname);
         return memberRepository.save(member);
     }
 
@@ -96,6 +100,8 @@ public class MemberService {
             throw new MemberOnboardingAlreadyCompletedException();
         }
         String handle = normalizeHandle(rawHandle);
+        disallowedWordFilter.validate(handle);
+        disallowedWordFilter.validate(rawNickname);
         HandleUnavailableReason reason = handleReason(handle);
         if (reason == HandleUnavailableReason.INVALID_FORMAT) {
             throw new HandleInvalidException();

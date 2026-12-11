@@ -13,13 +13,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import java.time.Instant;
 import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Getter
 @Entity
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Item extends BaseTimeEntity {
 
@@ -47,6 +50,12 @@ public class Item extends BaseTimeEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ItemVisibility visibility;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ItemHiddenReason hiddenReason;
+
+    private Instant hiddenAt;
 
     private Item(
             Member member,
@@ -78,6 +87,22 @@ public class Item extends BaseTimeEntity {
             ItemVisibility visibility
     ) {
         return new Item(member, furnitureType, recordedOn, imageKey, memo, visibility);
+    }
+
+    public void hide(ItemHiddenReason reason) {
+        if (hiddenReason != reason) {
+            hiddenReason = reason;
+            hiddenAt = Instant.now();
+        }
+    }
+
+    public boolean isQuarantined() {
+        return hiddenReason != null && hiddenReason.isQuarantined();
+    }
+
+    public void unhide() {
+        hiddenReason = null;
+        hiddenAt = null;
     }
 
     // null은 바꾸지 않는다. 메모는 빈 문자열(공백 포함)을 주면 지운다
