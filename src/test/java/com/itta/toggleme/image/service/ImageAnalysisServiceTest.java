@@ -18,6 +18,7 @@ import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.time.Instant;
@@ -43,7 +44,8 @@ class ImageAnalysisServiceTest {
             mock(MemberRepository.class),
             furnitureTypeRepository,
             mock(ThreadPoolTaskExecutor.class),
-            mock(ThreadPoolTaskExecutor.class)
+            mock(ThreadPoolTaskExecutor.class),
+            mock(ConsentService.class)
     );
 
     @Test

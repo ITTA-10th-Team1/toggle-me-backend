@@ -2,6 +2,7 @@ package com.itta.toggleme.image.service;
 
 import com.itta.toggleme.image.config.S3Properties;
 import com.itta.toggleme.image.dto.ImageUploadUrlResponse;
+import com.itta.toggleme.member.service.ConsentService;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -29,8 +30,10 @@ public class ImageService {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final S3Properties properties;
+    private final ConsentService consentService;
 
     public ImageUploadUrlResponse createUploadUrl(Long memberId, String contentType, long contentLength) {
+        consentService.requireRequired(memberId);
         String key = keyPrefix(memberId) + UUID.randomUUID() + "." + EXTENSIONS.get(contentType);
         PresignedPutObjectRequest presigned = s3Presigner.presignPutObject(request -> request
                 .signatureDuration(UPLOAD_URL_TTL)
