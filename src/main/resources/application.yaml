@@ -79,6 +79,9 @@ naver:
   client-id: ${NAVER_CLIENT_ID:}
   client-secret: ${NAVER_CLIENT_SECRET:}
 
+kma:
+  service-key: ${KMA_SERVICE_KEY:}
+
 aws:
   s3:
     region: ${AWS_REGION:ap-northeast-2}
