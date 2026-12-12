@@ -127,6 +127,25 @@ class ItemControllerTest {
     }
 
     @Test
+    void 공개_여부를_생략하면_공개로_저장한다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+
+        mockMvc.perform(post("/api/v1/items")
+                        .header("Authorization", bearer(member))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageKey\":\"%s\",\"furnitureTypeId\":%d}".formatted(key, placedTypeIds.get(1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.visibility").value("PUBLIC"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(itemRepository.findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
+                member.getId(), placedTypeIds.get(1), TODAY))
+                .singleElement().extracting(Item::getVisibility).isEqualTo(ItemVisibility.PUBLIC);
+    }
+
+    @Test
     void 방에_없는_가구에는_기록할_수_없다() throws Exception {
         Member member = saveMemberWithRoom(false);
 
@@ -284,13 +303,13 @@ class ItemControllerTest {
     }
 
     @Test
-    void 가구_종류와_공개_여부가_없으면_400을_반환한다() throws Exception {
+    void 가구_종류가_없으면_400을_반환한다() throws Exception {
         Member member = saveMemberWithRoom(false);
 
         mockMvc.perform(post("/api/v1/items")
                         .header("Authorization", bearer(member))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"imageKey\":\"%s\"}".formatted(imageKey(member))))
+                        .content("{\"imageKey\":\"%s\",\"visibility\":\"PUBLIC\"}".formatted(imageKey(member))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
     }
