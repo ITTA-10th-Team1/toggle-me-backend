@@ -1,6 +1,5 @@
 package com.itta.toggleme.image.service;
 
-import com.itta.toggleme.room.domain.FurnitureType;
 import java.util.Map;
 import java.util.Optional;
 
@@ -20,8 +19,7 @@ public final class FurnitureTagGuide {
                     + "각 검색어는 20자 이내, 브랜드명과 #은 쓰지 않는다.",
             "bookshelf", "책장에 기록하는 책 사진이다. "
                     + "사진 속 책에 집중해 책 제목(표지나 책등에 보이면), 장르, 분위기를 태그로 만든다. "
-                    + "제목이 보이지 않으면 추측하지 말고 장르와 분위기만 태그로 만든다.",
-            FurnitureType.BOX_CODE, "어느 가구에도 넣기 애매한 사진이다. 사진의 대상과 분위기를 태그로 만든다."
+                    + "제목이 보이지 않으면 추측하지 말고 장르와 분위기만 태그로 만든다."
     );
 
     static Map<String, String> all() {

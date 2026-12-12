@@ -7,7 +7,6 @@ import com.itta.toggleme.image.domain.ImageAnalysisResult.FurnitureCandidate;
 import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.room.domain.FurnitureType;
-import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -42,11 +41,11 @@ public class ImageAnalysisWorker {
     private static final String AUTO_PROMPT = """
             이 사진을 기록할 가구를 아래에서 고른다.
             - 어울리는 가구를 가능성 높은 순서로 candidates에 최대 2개 담는다. 확실하면 1개만 담는다.
-            - 어느 가구에도 어울리지 않거나 사람 얼굴이 중심인 셀카면 %s 하나만 담는다.
+            - 어느 가구에도 어울리지 않거나 사람 얼굴이 중심인 셀카면 candidates를 빈 배열로 둔다.
             - 기준은 느슨하게 적용한다. 예를 들어 음식 스크린샷도 fridge에 어울린다.
             - 각 후보의 furniture에 아래 가구 코드를 쓰고 그 가구의 지침에 맞춰 tags를 만든다.
             - searchQueries는 mirror 후보에서만 만든다.
-            """.formatted(FurnitureType.BOX_CODE);
+            """;
 
     private final ChatClient chatClient;
     private final ImageService imageService;
@@ -135,9 +134,7 @@ public class ImageAnalysisWorker {
             }
         }
         if (candidates.isEmpty()) {
-            FurnitureType box = furnitureTypeRepository.findByCode(FurnitureType.BOX_CODE)
-                    .orElseThrow(FurnitureTypeNotFoundException::new);
-            candidates.add(new FurnitureCandidate(box.getId(), FurnitureType.BOX_CODE, List.of(), List.of()));
+            return new ImageAnalysisResult(List.of(), List.of());
         }
         FurnitureCandidate first = candidates.getFirst();
         return new ImageAnalysisResult(first.tags(), first.searchQueries(), candidates);

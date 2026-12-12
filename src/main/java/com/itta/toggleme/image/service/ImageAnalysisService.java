@@ -7,6 +7,7 @@ import com.itta.toggleme.image.exception.ImageAnalysisBusyException;
 import com.itta.toggleme.image.exception.ImageAnalysisDailyLimitExceededException;
 import com.itta.toggleme.image.exception.ImageAnalysisNotFoundException;
 import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
+import com.itta.toggleme.image.exception.ImageAnalysisUnsupportedException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
@@ -50,21 +51,22 @@ public class ImageAnalysisService {
     // 재시작에도 이어서 처리해야 하면 PENDING 행을 주기적으로 다시 꺼내는 방식으로 바꾼다
     @Transactional
     public ImageAnalysisResponse requestAnalysis(Long memberId, String imageKey, Long furnitureTypeId) {
+        FurnitureType furnitureType = furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId)
+                .orElse(null);
+        if (furnitureType != null && FurnitureType.BOX_CODE.equals(furnitureType.getCode())) {
+            throw new ImageAnalysisUnsupportedException();
+        }
         if (!imageService.isUploadedBy(memberId, imageKey)) {
             throw new ImageInvalidException();
         }
-        FurnitureType furnitureType = furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId)
-                .orElseThrow(FurnitureTypeNotFoundException::new);
+        if (furnitureTypeId != null && furnitureType == null) {
+            throw new FurnitureTypeNotFoundException();
+        }
         Instant pendingSince = ImageAnalysis.pendingSince(Instant.now());
-        // 같은 사진과 가구의 분석을 재사용한다. 자동 모드 도입 전 완료 행은 후보가 없어 새 요청에 재사용하지 않는다
-        ImageAnalysis reusable = imageAnalysisRepository.findReusable(
-                        memberId, imageKey, furnitureTypeId, pendingSince).stream()
-                .filter(analysis -> furnitureTypeId != null || analysis.getStatus() == ImageAnalysisStatus.PENDING
-                        || (analysis.getResult() != null && !analysis.getResult().candidates().isEmpty()))
-                .findFirst()
-                .orElse(null);
-        if (reusable != null) {
-            return ImageAnalysisResponse.from(reusable);
+        List<ImageAnalysis> reusable = imageAnalysisRepository.findReusable(
+                memberId, imageKey, furnitureTypeId, pendingSince);
+        if (!reusable.isEmpty()) {
+            return ImageAnalysisResponse.from(reusable.getFirst());
         }
         Instant startOfToday = LocalDate.now(SERVICE_ZONE).atStartOfDay(SERVICE_ZONE).toInstant();
         // ponytail: 아래 진행 중 확인과 같이 확인과 저장 사이 동시 요청은 한두 건 넘을 수 있다

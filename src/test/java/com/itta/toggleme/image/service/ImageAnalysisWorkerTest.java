@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.itta.toggleme.image.domain.ImageAnalysis;
 import com.itta.toggleme.image.domain.ImageAnalysisModelResult;
@@ -112,8 +113,9 @@ class ImageAnalysisWorkerTest {
     void 자동_모드_프롬프트에는_모든_가구_코드와_지침이_들어간다() {
         String prompt = ImageAnalysisWorker.promptFor(null);
 
-        assertThat(prompt).contains("candidates에 최대 2개", "사람 얼굴이 중심인 셀카", "음식 스크린샷");
-        assertThat(prompt).contains("- box: 어느 가구에도 넣기 애매한 사진이다.");
+        assertThat(prompt).contains("candidates에 최대 2개", "음식 스크린샷")
+                .contains("사람 얼굴이 중심인 셀카면 candidates를 빈 배열로 둔다.")
+                .doesNotContain("box", "박스");
         FurnitureTagGuide.all().forEach((code, guide) ->
                 assertThat(prompt).contains("- " + code + ": " + guide.replace('\n', ' ')));
     }
@@ -122,13 +124,13 @@ class ImageAnalysisWorkerTest {
     void 자동_모드는_조회한_고유_후보_두_개를_저장하고_첫_후보_값을_최상위에도_둔다() {
         stubFurniture("fridge", 1L);
         stubFurniture("mirror", 2L);
+        stubFurniture("bookshelf", 3L);
         ImageAnalysisModelResult model = new ImageAnalysisModelResult(List.of(
                 new Candidate("unknown", List.of("모르는 가구"), List.of()),
-                new Candidate("bookshelf", List.of("등록되지 않은 가구"), List.of()),
                 new Candidate("mirror", List.of(" 데일리 ", "#데일리", "코트"), List.of(" 가을 베이지 코트 ")),
                 new Candidate("mirror", List.of("중복 후보"), List.of("다른 검색어")),
                 new Candidate("fridge", List.of("파스타"), List.of("버릴 검색어")),
-                new Candidate("box", List.of("세 번째 유효 후보"), List.of())
+                new Candidate("bookshelf", List.of("세 번째 유효 후보"), List.of())
         ));
 
         ImageAnalysisResult result = analyzeWith(null, ImageAnalysisModelResult.class, model).getResult();
@@ -143,15 +145,25 @@ class ImageAnalysisWorkerTest {
     }
 
     @Test
-    void 자동_모드에서_후보가_비면_박스_하나를_반환한다() {
-        stubFurniture("box", 4L);
+    void 자동_모드에서_후보가_비어도_완료한다() {
+        ImageAnalysis analysis = analyzeWith(null, ImageAnalysisModelResult.class,
+                new ImageAnalysisModelResult(List.of()));
 
-        ImageAnalysisResult result = analyzeWith(null, ImageAnalysisModelResult.class,
-                new ImageAnalysisModelResult(List.of())).getResult();
+        assertThat(analysis.getStatus()).isEqualTo(ImageAnalysisStatus.COMPLETED);
+        assertThat(analysis.getResult()).isEqualTo(new ImageAnalysisResult(List.of(), List.of(), List.of()));
+        verifyNoInteractions(furnitureTypeRepository);
+    }
 
-        assertThat(result.candidates()).containsExactly(new FurnitureCandidate(4L, "box", List.of(), List.of()));
-        assertThat(result.tags()).isEmpty();
-        assertThat(result.searchQueries()).isEmpty();
+    @Test
+    void 자동_모드에서_모델이_박스를_추천해도_빈_결과로_완료한다() {
+        ImageAnalysisModelResult model = new ImageAnalysisModelResult(
+                List.of(new Candidate(FurnitureType.BOX_CODE, List.of("박스 태그"), List.of("박스 검색어"))));
+
+        ImageAnalysis analysis = analyzeWith(null, ImageAnalysisModelResult.class, model);
+
+        assertThat(analysis.getStatus()).isEqualTo(ImageAnalysisStatus.COMPLETED);
+        assertThat(analysis.getResult()).isEqualTo(new ImageAnalysisResult(List.of(), List.of(), List.of()));
+        verifyNoInteractions(furnitureTypeRepository);
     }
 
     private <T> ImageAnalysis analyzeWith(String furnitureCode, Class<T> modelType, T modelOutput) {

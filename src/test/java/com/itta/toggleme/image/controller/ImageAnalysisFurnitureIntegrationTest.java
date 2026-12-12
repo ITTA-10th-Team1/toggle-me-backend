@@ -97,6 +97,16 @@ class ImageAnalysisFurnitureIntegrationTest {
     }
 
     @Test
+    void 박스를_분석하면_400을_반환한다() throws Exception {
+        Long boxId = furnitureTypeRepository.findByCode(FurnitureType.BOX_CODE).orElseThrow().getId();
+
+        requestAnalysis(boxId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_UNSUPPORTED"))
+                .andExpect(jsonPath("$.message").value("박스는 AI 분석을 하지 않습니다."));
+    }
+
+    @Test
     void 같은_사진을_같은_가구로_다시_요청하면_기존_분석을_돌려준다() throws Exception {
         Number first = analysisId(requestAnalysis(fridgeId));
         Number second = analysisId(requestAnalysis(fridgeId));
@@ -127,6 +137,19 @@ class ImageAnalysisFurnitureIntegrationTest {
                 .andExpect(jsonPath("$.result.candidates[0].furnitureCode").value("fridge"))
                 .andExpect(jsonPath("$.result.candidates[0].tags[0]").value("#파스타"))
                 .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
+    }
+
+    @Test
+    void 빈_후보로_완료한_자동_분석도_같은_사진의_요청에_재사용된다() throws Exception {
+        Long id = saveCompletedAnalysis(new ImageAnalysisResult(List.of(), List.of(), List.of()));
+        entityManager.clear();
+
+        requestAnalysis(null)
+                .andExpect(jsonPath("$.analysisId").value(id))
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.result.tags").isEmpty())
+                .andExpect(jsonPath("$.result.searchQueries").isEmpty())
+                .andExpect(jsonPath("$.result.candidates").isEmpty());
     }
 
     @Test
