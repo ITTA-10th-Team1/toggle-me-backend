@@ -36,4 +36,9 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     long countByStatusAndCreatedAtGreaterThanEqual(MemberStatus status, Instant from);
 
     long countByStatusAndProfileCompletedTrueAndCreatedAtGreaterThanEqual(MemberStatus status, Instant from);
+
+    // 회원 탈퇴의 마지막 삭제. 앞에서 읽어 둔 엔티티(지워진 회원을 가리키는 계정 등)가 커밋 때 다시 저장되지 않게 비운다
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Member m where m.id = :id")
+    void deleteMemberById(@Param("id") Long id);
 }

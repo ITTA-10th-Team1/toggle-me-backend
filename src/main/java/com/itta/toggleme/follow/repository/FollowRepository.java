@@ -59,4 +59,9 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
             order by f.id desc
             """)
     List<Member> findFollowing(@Param("memberId") Long memberId);
+
+    // 회원 탈퇴. 내가 팔로우한 것과 나를 팔로우한 것 모두
+    @Modifying
+    @Query("delete from Follow f where f.follower.id = :memberId or f.followee.id = :memberId")
+    void deleteAllByMemberId(@Param("memberId") Long memberId);
 }
