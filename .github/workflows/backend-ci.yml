@@ -44,6 +44,10 @@ jobs:
       DB_PASSWORD: toggleme
       # 테스트는 Gemini를 호출하지 않는다. 클라이언트 생성에만 필요한 더미 값
       GEMINI_API_KEY: test-key
+      # 테스트마다 Mock 조합이 달라 스프링 컨텍스트가 여러 개 남고, 컨텍스트마다 연결 풀을 잡아 MySQL 연결 한도를 넘는다.
+      # 테스트 실행에서만 풀을 작게 잡는다(운영 설정은 그대로)
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "0"
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "4"
 
     steps:
       - name: Checkout
