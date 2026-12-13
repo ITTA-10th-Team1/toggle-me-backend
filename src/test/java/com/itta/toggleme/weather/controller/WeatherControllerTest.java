@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.itta.toggleme.global.exception.RecentErrors;
 import com.itta.toggleme.global.security.ErrorResponseWriter;
 import com.itta.toggleme.global.security.SecurityConfig;
 import com.itta.toggleme.weather.client.KmaWeatherClient;
@@ -21,7 +22,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = WeatherController.class, properties = "kma.service-key=")
-@Import({SecurityConfig.class, ErrorResponseWriter.class, WeatherService.class, KmaWeatherClient.class})
+@Import({
+        SecurityConfig.class,
+        ErrorResponseWriter.class,
+        WeatherService.class,
+        KmaWeatherClient.class,
+        RecentErrors.class
+})
 class WeatherControllerTest {
 
     @Autowired
