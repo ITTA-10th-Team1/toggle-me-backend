@@ -4,6 +4,7 @@ import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemSort;
+import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemResponse;
@@ -134,13 +135,16 @@ public class ItemService {
             throw new ItemImageInvalidException();
         }
 
+        // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
+        // 소셜을 도입할 때는 사용자가 공개 여부를 직접 고르게 바꾼다.
+        ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
         Item item = itemRepository.save(Item.record(
                 member,
                 furnitureType,
                 recordedOn,
                 request.imageKey(),
                 request.memo(),
-                request.visibility()
+                visibility
         ));
         for (int position = 0; position < tagNames.size(); position++) {
             itemTagRepository.save(ItemTag.of(item, tagNames.get(position), position));

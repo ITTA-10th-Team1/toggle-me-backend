@@ -85,7 +85,7 @@ class MirrorItemIntegrationTest {
         mirrorTypeId = mirror.getId();
         mirrorVariantId = saveVariant(mirror);
 
-        // 방에는 가구가 최소 4개 있어야 한다. 거울이 없는 방은 다른 가구 4개를 둔다
+        // 거울이 없는 방에는 다른 가구만 둔다
         otherVariantIds = new ArrayList<>();
         for (int i = 1; i <= 4; i++) {
             FurnitureType other = FurnitureType.create(UUID.randomUUID().toString(), "다른 가구 " + i, i);
