@@ -68,9 +68,40 @@ class ImageAnalysisResultTest {
     }
 
     @Test
-    void 모델에_보내는_스키마의_searchQueries는_배열로_유지된다() {
-        String schema = new BeanOutputConverter<>(ImageAnalysisResult.class).getJsonSchema();
+    void 후보가_없는_예전_JSON은_빈_후보_목록으로_읽는다() {
+        ImageAnalysisResult result = JsonMapper.builder().build()
+                .readValue("{\"tags\":[\"#데일리\"],\"searchQueries\":[\"가을 코트\"]}", ImageAnalysisResult.class);
 
-        assertThat(schema).contains("searchQueries").containsPattern("searchQueries\"\\s*:\\s*\\{\\s*\"type\"\\s*:\\s*\"array\"");
+        assertThat(result.candidates()).isEmpty();
+        assertThat(result.tags()).containsExactly("#데일리");
+        assertThat(result.searchQueries()).containsExactly("가을 코트");
+    }
+
+    @Test
+    void 가구_지정_모델에_보내는_스키마는_검색어_배열을_유지한다() {
+        String schema = new BeanOutputConverter<>(ImageAnalysisModelResult.Tags.class).getJsonSchema();
+
+        assertThat(schema).containsPattern("\"searchQueries\"\\s*:\\s*\\{\\s*\"type\"\\s*:\\s*\"array\"");
+        assertThat(schema).doesNotContain("candidates");
+    }
+
+    @Test
+    void 자동_모드_모델_스키마는_배열을_요구하되_형식이_틀린_값은_빼고_읽는다() {
+        var converter = new BeanOutputConverter<>(ImageAnalysisModelResult.class);
+
+        ImageAnalysisModelResult result = converter.convert("""
+                {"candidates":[null, false, {"furniture":42}, {"furniture":"fridge","tags":"음식","searchQueries":{}},
+                  {"furniture":"mirror","tags":["코트",2,null],"searchQueries":[false,"가을 코트"]}]}
+                """);
+
+        assertThat(converter.getJsonSchema())
+                .containsPattern("\"candidates\"\\s*:\\s*\\{\\s*\"type\"\\s*:\\s*\"array\"")
+                .containsPattern("\"tags\"\\s*:\\s*\\{\\s*\"type\"\\s*:\\s*\"array\"")
+                .containsPattern("\"searchQueries\"\\s*:\\s*\\{\\s*\"type\"\\s*:\\s*\"array\"");
+        assertThat(result.candidates()).containsExactly(
+                new ImageAnalysisModelResult.Candidate("fridge", List.of(), List.of()),
+                new ImageAnalysisModelResult.Candidate("mirror", List.of("코트"), List.of("가을 코트"))
+        );
+        assertThat(converter.convert("{\"candidates\":\"fridge\"}").candidates()).isEmpty();
     }
 }

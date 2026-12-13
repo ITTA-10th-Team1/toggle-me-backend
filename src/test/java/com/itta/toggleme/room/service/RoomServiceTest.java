@@ -141,7 +141,29 @@ class RoomServiceTest {
         List<RoomFurnitureResponse> response = roomService.getFurniture(
                 room.owner().getId(), room.roomId(), room.floorId());
 
+        assertThat(roomFurnitureRepository.findAllByFloorId(room.floorId())).isEmpty();
         assertThat(response).hasSize(5).allMatch(RoomFurnitureResponse::hidden);
+    }
+
+    @Test
+    void 가구_한_종류를_선택해_방을_생성한다() {
+        Catalog catalog = saveCatalog(true);
+
+        RoomSetup room = saveRoom(catalog.variants().subList(0, 1));
+
+        assertThat(roomFurnitureRepository.findAllByFloorId(room.floorId()))
+                .singleElement().extracting(RoomFurniture::getVariant).isEqualTo(catalog.variants().getFirst());
+    }
+
+    @Test
+    void 방을_생성할_때_가구_종류나_디자인이_중복되면_거부한다() {
+        Catalog catalog = saveCatalog(true);
+        FurnitureVariant variant = catalog.variants().getFirst();
+
+        assertThatThrownBy(() -> saveRoom(List.of(variant, variant)))
+                .isInstanceOf(InvalidFurnitureSelectionException.class);
+        assertThatThrownBy(() -> saveRoom(List.of(variant, catalog.alternates().getFirst())))
+                .isInstanceOf(InvalidFurnitureSelectionException.class);
     }
 
     @Test
@@ -206,25 +228,35 @@ class RoomServiceTest {
     }
 
     @Test
-    void 표시가_세_개면_거부한다() {
+    void 가구_한_종류만_남길_수_있다() {
         Catalog catalog = saveCatalog(true);
         RoomSetup room = saveRoom(catalog.variants());
         List<RoomFurnitureUpdateRequest.Item> items = validItems(catalog);
-        items.set(3, item(catalog.types().get(3), catalog.variants().get(3), true));
-        items.set(4, item(catalog.types().get(4), catalog.variants().get(4), true));
+        for (int i = 1; i < items.size(); i++) {
+            items.set(i, item(catalog.types().get(i), catalog.variants().get(i), true));
+        }
 
-        assertInvalidSelection(room, items);
+        List<RoomFurnitureResponse> updated = roomService.updateFurniture(
+                room.owner().getId(), room.roomId(), room.floorId(), request(items));
+
+        assertThat(updated).filteredOn(furniture -> !furniture.hidden())
+                .singleElement().extracting(RoomFurnitureResponse::furnitureTypeId)
+                .isEqualTo(catalog.types().getFirst().getId());
     }
 
     @Test
-    void 숨김이_두_개면_거부한다() {
+    void 가구를_전부_숨길_수_있다() {
         Catalog catalog = saveCatalog(true);
         RoomSetup room = saveRoom(catalog.variants());
-        List<RoomFurnitureUpdateRequest.Item> items = validItems(catalog);
-        items.set(0, item(catalog.types().get(0), catalog.variants().get(0), true));
-        items.set(1, item(catalog.types().get(1), catalog.variants().get(1), true));
+        List<RoomFurnitureUpdateRequest.Item> items = catalog.variants().stream()
+                .map(variant -> item(variant.getFurnitureType(), variant, true))
+                .toList();
 
-        assertInvalidSelection(room, items);
+        List<RoomFurnitureResponse> updated = roomService.updateFurniture(
+                room.owner().getId(), room.roomId(), room.floorId(), request(items));
+
+        assertThat(updated).hasSize(5).allMatch(RoomFurnitureResponse::hidden);
+        assertThat(roomService.getFurniture(room.owner().getId(), room.roomId(), room.floorId())).isEqualTo(updated);
     }
 
     @Test

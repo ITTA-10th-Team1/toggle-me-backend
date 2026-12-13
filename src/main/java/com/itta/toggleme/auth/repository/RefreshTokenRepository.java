@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
@@ -32,4 +33,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
             where rt.member.id = :memberId and rt.revokedAt is null
             """)
     int revokeAllActiveByMemberId(Long memberId, Instant now);
+
+    // 회원 탈퇴
+    @Modifying
+    @Query("delete from RefreshToken rt where rt.member.id = :memberId")
+    void deleteAllByMemberId(@Param("memberId") Long memberId);
 }

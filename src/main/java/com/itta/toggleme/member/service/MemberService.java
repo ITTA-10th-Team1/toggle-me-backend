@@ -48,7 +48,19 @@ public class MemberService {
     public Member register(String nickname) {
         String normalizedNickname = normalizeNickname(nickname);
         disallowedWordFilter.validate(normalizedNickname);
-        Member member = Member.create(generateUniqueHandle(), normalizedNickname);
+        return saveNewMember(normalizedNickname);
+    }
+
+    @Transactional
+    public Member registerSocial(String nickname) {
+        String normalizedNickname = normalizeNickname(nickname);
+        String safeNickname = disallowedWordFilter.containsDisallowedWord(normalizedNickname)
+                ? DEFAULT_NICKNAME : normalizedNickname;
+        return saveNewMember(safeNickname);
+    }
+
+    private Member saveNewMember(String nickname) {
+        Member member = Member.create(generateUniqueHandle(), nickname);
         return memberRepository.save(member);
     }
 

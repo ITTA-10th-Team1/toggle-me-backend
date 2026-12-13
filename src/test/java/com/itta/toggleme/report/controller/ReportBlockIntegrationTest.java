@@ -403,20 +403,22 @@ class ReportBlockIntegrationTest {
     }
 
     @Test
-    void 금칙어는_프로필과_기록에서_공백과_대소문자를_무시해_차단한다() throws Exception {
+    void 금칙어는_프로필과_기록에서_대소문자를_무시해_차단한다() throws Exception {
         String profile = MEMBERS + "/me/profile";
         assertContentRejected(owner, patch(profile).content("""
-                {"handle":"new_handle","nickname":"앞 F U C K 뒤"}
+                {"handle":"new_handle","nickname":"앞 FuCk 뒤"}
                 """));
         assertContentRejected(owner, patch(profile).content("""
                 {"handle":"safe_fuck","nickname":"별명"}
                 """));
-        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "앞 F U C K 뒤", "산책")));
-        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "메모", "F U C K")));
+        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "앞 FuCk 뒤", "산책")));
+        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "메모", "FuCk")));
+        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "병신!", "메모")));
+        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "CuNt!", "메모")));
 
         long itemId = createItem("PUBLIC");
         assertContentRejected(owner, patch(ITEMS + "/" + itemId).content("""
-                {"memo":"F U C K"}
+                {"memo":"FuCk"}
                 """));
         as(owner, patch(ITEMS + "/" + itemId).content("""
                 {"memo":"새 메모","visibility":"PRIVATE","tags":["커피"]}
@@ -428,6 +430,21 @@ class ReportBlockIntegrationTest {
         as(owner, get(ITEMS + "/" + itemId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tags.length()").value(1))
                 .andExpect(jsonPath("$.tags[0]").value("산책"));
+    }
+
+    @Test
+    void 일반_표현이_들어간_메모는_저장할_수_있다() throws Exception {
+        String body = as(owner, post(ITEMS).content(itemBody("PUBLIC", "분야 동아리", "산책")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.memo").value("분야 동아리"))
+                .andReturn().getResponse().getContentAsString();
+        long itemId = ((Number) JsonPath.read(body, "$.id")).longValue();
+
+        as(owner, patch(ITEMS + "/" + itemId).content("""
+                {"memo":"Scunthorpe 질병신고"}
+                """)).andExpect(status().isOk());
+        as(owner, get(ITEMS + "/" + itemId))
+                .andExpect(jsonPath("$.memo").value("Scunthorpe 질병신고"));
     }
 
     @Test

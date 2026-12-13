@@ -14,6 +14,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
 import com.itta.toggleme.auth.exception.KakaoApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketTimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -27,11 +28,12 @@ class KakaoOAuthClientTest {
     private static final String TOKEN_URL = "https://kauth.kakao.com/oauth/token";
     private static final String REDIRECT_URI = "https://www.toggleme.site/oauth/kakao";
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
     private KakaoOAuthClient client(String clientSecret) {
-        return new KakaoOAuthClient(new KakaoProperties(1L, "rest-key", clientSecret), builder);
+        return new KakaoOAuthClient(new KakaoProperties(1L, "rest-key", clientSecret), registry, builder);
     }
 
     @Test
@@ -50,6 +52,8 @@ class KakaoOAuthClientTest {
                         MediaType.APPLICATION_JSON));
 
         assertThat(client.exchangeCode("auth-code", REDIRECT_URI)).isEqualTo("kakao-token");
+        assertThat(registry.get("external.api.calls").tags("provider", "kakao", "api", "/oauth/token")
+                .counter().count()).isEqualTo(1);
     }
 
     @Test
@@ -106,7 +110,7 @@ class KakaoOAuthClientTest {
 
     @Test
     void REST_API_키가_없으면_카카오를_부르지_않고_서버_오류로_본다() {
-        KakaoOAuthClient client = new KakaoOAuthClient(new KakaoProperties(1L, "", null), builder);
+        KakaoOAuthClient client = new KakaoOAuthClient(new KakaoProperties(1L, "", null), registry, builder);
 
         assertThatThrownBy(() -> client.exchangeCode("auth-code", REDIRECT_URI))
                 .isInstanceOf(KakaoApiException.class);

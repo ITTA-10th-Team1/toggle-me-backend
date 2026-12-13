@@ -48,10 +48,6 @@ public class RoomService {
     private static final String DEFAULT_ROOM_NAME = "나의 방";
     private static final String DEFAULT_FLOOR_NAME = "1층";
     private static final int FIRST_FLOOR_NUMBER = 1;
-    // MVP는 거울·냉장고 2종만 구현해 2개로 낮췄다. 가구 5종이 되면 기획대로 4로 되돌린다
-    private static final int MIN_FURNITURE_COUNT = 2;
-    private static final int MAX_FURNITURE_COUNT = 5;
-    private static final int MAX_HIDDEN_FURNITURE_COUNT = 1;
 
     private final RoomRepository roomRepository;
     private final RoomFloorRepository roomFloorRepository;
@@ -194,8 +190,7 @@ public class RoomService {
         if (variantIds.isEmpty()) {
             return List.of();
         }
-        if (variantIds.size() < MIN_FURNITURE_COUNT || variantIds.size() > MAX_FURNITURE_COUNT
-                || new HashSet<>(variantIds).size() != variantIds.size()) {
+        if (new HashSet<>(variantIds).size() != variantIds.size()) {
             throw new InvalidFurnitureSelectionException();
         }
 
@@ -210,7 +205,7 @@ public class RoomService {
         Set<Long> typeIds = new HashSet<>();
         for (FurnitureVariant variant : variants) {
             FurnitureType type = variant.getFurnitureType();
-            if (!typeIds.add(type.getId())) {
+            if (type.getStatus() != CatalogStatus.ACTIVE || !typeIds.add(type.getId())) {
                 throw new InvalidFurnitureSelectionException();
             }
             if (!type.hasConfiguredPlacement()) {
@@ -280,12 +275,9 @@ public class RoomService {
         Set<Long> variantIds = items.stream()
                 .map(RoomFurnitureUpdateRequest.Item::variantId)
                 .collect(Collectors.toSet());
-        long hiddenCount = items.stream().filter(item -> item.hidden()).count();
         if (items.size() != requestedTypeIds.size()
                 || !requestedTypeIds.equals(activeTypeIds)
-                || items.size() != variantIds.size()
-                || items.size() - hiddenCount < MIN_FURNITURE_COUNT
-                || hiddenCount > MAX_HIDDEN_FURNITURE_COUNT) {
+                || items.size() != variantIds.size()) {
             throw new InvalidFurnitureSelectionException();
         }
         return items.stream().collect(Collectors.toMap(
