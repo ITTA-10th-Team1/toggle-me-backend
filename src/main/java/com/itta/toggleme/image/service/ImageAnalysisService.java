@@ -7,6 +7,7 @@ import com.itta.toggleme.image.exception.ImageAnalysisBusyException;
 import com.itta.toggleme.image.exception.ImageAnalysisDailyLimitExceededException;
 import com.itta.toggleme.image.exception.ImageAnalysisNotFoundException;
 import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
+import com.itta.toggleme.image.exception.ImageAnalysisUnsupportedException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
@@ -34,7 +35,7 @@ public class ImageAnalysisService {
 
     // 기록 화면은 사진을 한 장씩 올려서 정상 사용에서는 닿지 않는다
     private static final int MAX_PENDING_PER_MEMBER = 3;
-    // Gemini 비용 보호. 기록은 가구마다 하루 10개(3종 30개)라 정상 사용에서는 닿지 않는다. 실패한 분석도 센다
+    // Gemini 비용 보호를 위해 실패한 분석도 하루 제한에 포함한다
     static final int DAILY_LIMIT = 30;
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
@@ -50,14 +51,20 @@ public class ImageAnalysisService {
     // 재시작에도 이어서 처리해야 하면 PENDING 행을 주기적으로 다시 꺼내는 방식으로 바꾼다
     @Transactional
     public ImageAnalysisResponse requestAnalysis(Long memberId, String imageKey, Long furnitureTypeId) {
+        FurnitureType furnitureType = furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId)
+                .orElse(null);
+        if (furnitureType != null && FurnitureType.BOX_CODE.equals(furnitureType.getCode())) {
+            throw new ImageAnalysisUnsupportedException();
+        }
         if (!imageService.isUploadedBy(memberId, imageKey)) {
             throw new ImageInvalidException();
         }
-        FurnitureType furnitureType = furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId)
-                .orElseThrow(FurnitureTypeNotFoundException::new);
+        if (furnitureTypeId != null && furnitureType == null) {
+            throw new FurnitureTypeNotFoundException();
+        }
         Instant pendingSince = ImageAnalysis.pendingSince(Instant.now());
-        // 더블탭·재시도로 같은 사진(같은 가구)을 다시 요청하면 진행 중이거나 끝난 분석을 그대로 돌려준다. Gemini를 다시 부르지 않는다
-        List<ImageAnalysis> reusable = imageAnalysisRepository.findReusable(memberId, imageKey, furnitureTypeId, pendingSince);
+        List<ImageAnalysis> reusable = imageAnalysisRepository.findReusable(
+                memberId, imageKey, furnitureTypeId, pendingSince);
         if (!reusable.isEmpty()) {
             return ImageAnalysisResponse.from(reusable.getFirst());
         }
