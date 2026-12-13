@@ -11,7 +11,7 @@ import java.util.OptionalInt;
 public final class ItemDailyLimit {
 
     private static final Map<String, Integer> LIMITS = Map.of(
-            "fridge", 10, "mirror", 10, "bookshelf", 10, FurnitureType.BOX_CODE, 10
+            "fridge", 10, "mirror", 10, "bookshelf", 10, FurnitureType.BOX_CODE, 10, FurnitureType.TV_CODE, 10
     );
 
     private ItemDailyLimit() {

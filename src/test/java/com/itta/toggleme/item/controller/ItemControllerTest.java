@@ -51,6 +51,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -124,6 +125,20 @@ class ItemControllerTest {
                 .andExpect(jsonPath("$.recordedOn").value(TODAY.toString()))
                 .andExpect(jsonPath("$.imageUrl").value("https://view/" + key))
                 .andExpect(jsonPath("$.visibility").value("PUBLIC"));
+    }
+
+    @Test
+    void 사진_보기_URL을_발급하지_못하면_기록하지_않는다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        given(imageService.createViewUrl(key)).willAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            throw new IllegalStateException("보기 URL 발급 실패");
+        });
+
+        create(member, key, placedTypeIds.get(1), null).andExpect(status().isInternalServerError());
+
+        assertThat(itemRepository.existsByImageKey(key)).isFalse();
     }
 
     @Test

@@ -17,6 +17,8 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 Content-Type입니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다."),
 
+    CONTENT_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "사용할 수 없는 표현이 포함되어 있습니다."),
+
     // auth
     INVALID_KAKAO_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 카카오 토큰입니다."),
     KAKAO_API_ERROR(HttpStatus.BAD_GATEWAY, "카카오 서버와 통신 중 오류가 발생했습니다."),
@@ -70,6 +72,11 @@ public enum ErrorCode {
     // item
     ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "아이템을 찾을 수 없습니다."),
     ITEM_IMAGE_INVALID(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지입니다."),
+    ITEM_MEDIA_INVALID(HttpStatus.BAD_REQUEST, "사진이나 유튜브 링크 중 하나만 입력해 주세요."),
+    ITEM_LINK_INVALID(HttpStatus.BAD_REQUEST, "유튜브 영상 링크만 기록할 수 있어요."),
+    ITEM_LINK_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "유튜브 링크는 TV에만 기록할 수 있어요."),
+    ITEM_PHOTO_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "TV는 유튜브 링크로 기록해요."),
+    ITEM_LINK_PREVIEW_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 링크 미리보기 횟수를 모두 사용했습니다."),
     ITEM_DAILY_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "하루에 올릴 수 있는 사진 수를 넘었습니다."),
     ITEM_FURNITURE_NOT_SELECTED(HttpStatus.FORBIDDEN, "방에 둔 가구에만 기록할 수 있습니다."),
     ITEM_TAG_INVALID(HttpStatus.BAD_REQUEST, "태그는 1~20자로 입력해 주세요."),
