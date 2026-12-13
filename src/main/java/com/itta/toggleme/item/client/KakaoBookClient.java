@@ -3,6 +3,7 @@ package com.itta.toggleme.item.client;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.itta.toggleme.auth.client.KakaoProperties;
 import com.itta.toggleme.item.dto.BookRecommendationResponse;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -26,15 +27,20 @@ public class KakaoBookClient {
     private final RestClient restClient;
 
     @Autowired
-    public KakaoBookClient(KakaoProperties properties) {
-        this(properties, RestClient.builder().requestFactory(timeoutRequestFactory()));
+    public KakaoBookClient(KakaoProperties properties, MeterRegistry registry) {
+        this(properties, registry, RestClient.builder().requestFactory(timeoutRequestFactory()));
     }
 
     // 테스트에서 요청 팩토리가 가짜 서버로 바뀐 builder를 받는다
-    KakaoBookClient(KakaoProperties properties, RestClient.Builder builder) {
+    KakaoBookClient(KakaoProperties properties, MeterRegistry registry, RestClient.Builder builder) {
         this.restClient = builder
                 .baseUrl(BASE_URL)
                 .defaultHeader("Authorization", "KakaoAK " + (properties.restApiKey() == null ? "" : properties.restApiKey()))
+                .requestInterceptor((request, body, execution) -> {
+                    registry.counter("external.api.calls", "provider", "kakao", "api", request.getURI().getPath())
+                            .increment();
+                    return execution.execute(request, body);
+                })
                 .build();
     }
 

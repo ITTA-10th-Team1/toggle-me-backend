@@ -3,8 +3,10 @@ package com.itta.toggleme.auth.client;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
 import com.itta.toggleme.auth.exception.KakaoApiException;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,15 +25,28 @@ public class KakaoClient {
     private final RestClient restClient;
     private final KakaoProperties kakaoProperties;
 
-    public KakaoClient(KakaoProperties kakaoProperties) {
+    @Autowired
+    public KakaoClient(KakaoProperties kakaoProperties, MeterRegistry registry) {
+        this(kakaoProperties, registry, RestClient.builder().requestFactory(timeoutRequestFactory()));
+    }
+
+    KakaoClient(KakaoProperties kakaoProperties, MeterRegistry registry, RestClient.Builder builder) {
+        this.restClient = builder
+                .baseUrl(KAKAO_API_BASE_URL)
+                .requestInterceptor((request, body, execution) -> {
+                    registry.counter("external.api.calls", "provider", "kakao", "api", request.getURI().getPath())
+                            .increment();
+                    return execution.execute(request, body);
+                })
+                .build();
+        this.kakaoProperties = kakaoProperties;
+    }
+
+    private static SimpleClientHttpRequestFactory timeoutRequestFactory() {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.restClient = RestClient.builder()
-                .baseUrl(KAKAO_API_BASE_URL)
-                .requestFactory(requestFactory)
-                .build();
-        this.kakaoProperties = kakaoProperties;
+        return requestFactory;
     }
 
     public KakaoUserInfo getUserInfo(String kakaoAccessToken) {
