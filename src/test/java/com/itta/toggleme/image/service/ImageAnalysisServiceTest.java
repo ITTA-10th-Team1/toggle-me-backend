@@ -9,15 +9,18 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.itta.toggleme.image.domain.ImageAnalysis;
 import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import com.itta.toggleme.image.dto.ImageAnalysisResponse;
 import com.itta.toggleme.image.exception.ImageAnalysisDailyLimitExceededException;
 import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
+import com.itta.toggleme.image.exception.ImageAnalysisUnsupportedException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.time.Instant;
@@ -36,11 +39,12 @@ class ImageAnalysisServiceTest {
     private final ImageService imageService = mock(ImageService.class);
     private final ImageAnalysisRepository imageAnalysisRepository = mock(ImageAnalysisRepository.class);
     private final FurnitureTypeRepository furnitureTypeRepository = mock(FurnitureTypeRepository.class);
+    private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final ImageAnalysisService imageAnalysisService = new ImageAnalysisService(
             imageService,
             mock(ImageAnalysisWorker.class),
             imageAnalysisRepository,
-            mock(MemberRepository.class),
+            memberRepository,
             furnitureTypeRepository,
             mock(ThreadPoolTaskExecutor.class),
             mock(ThreadPoolTaskExecutor.class)
@@ -63,6 +67,16 @@ class ImageAnalysisServiceTest {
         assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, 99L))
                 .isInstanceOf(FurnitureTypeNotFoundException.class);
         verify(imageAnalysisRepository, never()).save(any());
+    }
+
+    @Test
+    void 박스는_업로드_확인과_횟수_확인_전에_거절한다() {
+        given(furnitureTypeRepository.findById(4L))
+                .willReturn(Optional.of(FurnitureType.create(FurnitureType.BOX_CODE, "박스", 4)));
+
+        assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, 4L))
+                .isInstanceOf(ImageAnalysisUnsupportedException.class);
+        verifyNoInteractions(imageService, imageAnalysisRepository);
     }
 
     @Test

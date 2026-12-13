@@ -4,6 +4,7 @@ import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemSort;
+import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemResponse;
@@ -134,13 +135,16 @@ public class ItemService {
             throw new ItemImageInvalidException();
         }
 
+        // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
+        // 소셜을 도입할 때는 사용자가 공개 여부를 직접 고르게 바꾼다.
+        ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
         Item item = itemRepository.save(Item.record(
                 member,
                 furnitureType,
                 recordedOn,
                 request.imageKey(),
                 request.memo(),
-                request.visibility()
+                visibility
         ));
         for (int position = 0; position < tagNames.size(); position++) {
             itemTagRepository.save(ItemTag.of(item, tagNames.get(position), position));
@@ -215,8 +219,11 @@ public class ItemService {
         });
     }
 
-    // 방에 켜진 가구에만 기록할 수 있다
+    // 방에 켜진 가구에 기록한다. 박스를 방에 둘 때 이 예외를 지운다
     private void requireFurnitureSelected(Long memberId, FurnitureType furnitureType) {
+        if (FurnitureType.BOX_CODE.equals(furnitureType.getCode())) {
+            return;
+        }
         if (!roomFurnitureRepository.existsActiveByOwnerIdAndFurnitureTypeId(
                 memberId, RoomStatus.ACTIVE, furnitureType.getId())) {
             ItemRecordHandler handler = handlers.get(furnitureType.getCode());
@@ -239,7 +246,15 @@ public class ItemService {
     }
 
     private void requireActiveFurniture(Long ownerId, Long furnitureTypeId) {
-        if (!roomFurnitureRepository.existsActiveByOwnerIdAndFurnitureTypeId(ownerId, RoomStatus.ACTIVE, furnitureTypeId)) {
+        if (roomFurnitureRepository.existsActiveByOwnerIdAndFurnitureTypeId(
+                ownerId, RoomStatus.ACTIVE, furnitureTypeId)) {
+            return;
+        }
+        // 박스를 방에 둘 때 이 예외를 지운다
+        boolean isBox = furnitureTypeRepository.findByCode(FurnitureType.BOX_CODE)
+                .filter(type -> type.getId().equals(furnitureTypeId))
+                .isPresent();
+        if (!isBox) {
             throw new FurnitureTypeNotFoundException();
         }
     }
