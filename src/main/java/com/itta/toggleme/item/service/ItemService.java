@@ -17,7 +17,6 @@ import com.itta.toggleme.item.exception.ItemImageInvalidException;
 import com.itta.toggleme.item.exception.ItemLinkNotAllowedException;
 import com.itta.toggleme.item.exception.ItemMediaInvalidException;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
-import com.itta.toggleme.item.exception.ItemPhotoNotAllowedException;
 import com.itta.toggleme.item.exception.ItemTagInvalidException;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
@@ -179,12 +178,8 @@ public class ItemService {
     private FurnitureType requireRecordableFurniture(Long memberId, ItemCreateRequest request, LocalDate recordedOn) {
         FurnitureType furnitureType = furnitureTypeRepository.findById(request.furnitureTypeId())
                 .orElseThrow(FurnitureTypeNotFoundException::new);
-        boolean tv = FurnitureType.TV_CODE.equals(furnitureType.getCode());
-        if (request.linkUrl() != null && !tv) {
+        if (request.linkUrl() != null && !FurnitureType.TV_CODE.equals(furnitureType.getCode())) {
             throw new ItemLinkNotAllowedException();
-        }
-        if (request.imageKey() != null && tv) {
-            throw new ItemPhotoNotAllowedException();
         }
         if (request.imageKey() != null && request.imageKey().isBlank()) {
             throw new ItemMediaInvalidException();

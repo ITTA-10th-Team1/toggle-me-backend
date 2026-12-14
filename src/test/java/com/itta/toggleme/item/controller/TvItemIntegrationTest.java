@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
+import com.itta.toggleme.image.service.ImageAnalysisWorker;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
 import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -99,6 +101,9 @@ class TvItemIntegrationTest {
 
     @Autowired
     private ItemRepository itemRepository;
+
+    @Autowired
+    private ImageAnalysisWorker imageAnalysisWorker;
 
     @Autowired
     private MeterRegistry registry;
@@ -229,23 +234,60 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void TV는_사진을_받지_않는다() throws Exception {
-        create(tvId, ",\"imageKey\":\"images/test.jpg\"")
+    void TV에_사진을_저장하고_같은_사진의_재사용을_막는다() throws Exception {
+        String imageKey = uploadedPhoto();
+        String fields = ",\"imageKey\":\"%s\",\"tags\":[\" #영화 \"]".formatted(imageKey);
+
+        create(tvId, fields)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.imageUrl").value("https://view/" + imageKey))
+                .andExpect(jsonPath("$.linkUrl").value(nullValue()))
+                .andExpect(jsonPath("$.tags[0]").value("영화"));
+        create(tvId, fields)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ITEM_PHOTO_NOT_ALLOWED"))
-                .andExpect(jsonPath("$.message").value("TV는 유튜브 링크로 기록해요."));
-        verifyNoInteractions(youTubeOEmbedClient, imageService);
+                .andExpect(jsonPath("$.code").value("ITEM_IMAGE_INVALID"));
+        verify(imageService).isUploadedBy(member.getId(), imageKey);
+        verifyNoInteractions(youTubeDataClient, youTubeOEmbedClient, gemini);
     }
 
     @Test
-    void TV는_하루_10개까지_기록할_수_있다() throws Exception {
-        for (int i = 0; i < 10; i++) {
+    void TV_사진과_링크는_하루_한도를_함께_사용한다() throws Exception {
+        create(tvId, ",\"imageKey\":\"%s\"".formatted(uploadedPhoto())).andExpect(status().isCreated());
+        for (int i = 0; i < 9; i++) {
             create(tvId, LINK_FIELDS).andExpect(status().isCreated());
         }
         create(tvId, LINK_FIELDS)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
-        verify(youTubeOEmbedClient, times(10)).findTitle(CANONICAL_LINK);
+        verify(youTubeOEmbedClient, times(9)).findTitle(CANONICAL_LINK);
+    }
+
+    @Test
+    void 비활성_TV를_선택한_사진_분석은_TV_지침을_사용한다() throws Exception {
+        analyzePhoto(tvId, """
+                {"tags":["#드라마"],"searchQueries":["버릴 검색어"]}
+                """)
+                .andExpect(jsonPath("$.result.tags[0]").value("#드라마"))
+                .andExpect(jsonPath("$.result.searchQueries").isEmpty())
+                .andExpect(jsonPath("$.result.candidates").isEmpty());
+
+        assertThat(photoAnalysisPrompt())
+                .contains("TV에 기록하는 영상 콘텐츠 사진이다", "영화·드라마 포스터",
+                        "제목이 보이지 않으면 추측하지 말고 장르와 분위기만 태그로 만든다.")
+                .doesNotContain("candidates");
+    }
+
+    @Test
+    void 자동_분석은_비활성_TV를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+        analyzePhoto(null, """
+                {"candidates":[{"furniture":"tv","tags":["드라마"],"searchQueries":["버릴 검색어"]}]}
+                """)
+                .andExpect(jsonPath("$.result.candidates[0].furnitureCode").value("tv"))
+                .andExpect(jsonPath("$.result.candidates[0].furnitureTypeId").value(tvId))
+                .andExpect(jsonPath("$.result.candidates[0].tags[0]").value("#드라마"))
+                .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
+
+        assertThat(photoAnalysisPrompt()).contains("- tv: TV에 기록하는 영상 콘텐츠 사진이다");
     }
 
     @Test
@@ -383,6 +425,42 @@ class TvItemIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(youTubeDataClient, youTubeOEmbedClient, gemini);
+    }
+
+    private String uploadedPhoto() {
+        String imageKey = "images/" + member.getId() + "/tv.jpg";
+        given(imageService.isUploadedBy(member.getId(), imageKey)).willReturn(true);
+        given(imageService.createViewUrl(imageKey)).willReturn("https://view/" + imageKey);
+        return imageKey;
+    }
+
+    private ResultActions analyzePhoto(Long furnitureTypeId, String modelJson) throws Exception {
+        String imageKey = uploadedPhoto();
+        given(gemini.getOptions()).willReturn(ChatOptions.builder().build());
+        given(gemini.call(any(Prompt.class))).willReturn(
+                new ChatResponse(List.of(new Generation(new AssistantMessage(modelJson)))));
+        String furniture = furnitureTypeId == null ? "" : ",\"furnitureTypeId\":" + furnitureTypeId;
+
+        String body = mockMvc.perform(post("/api/v1/images/analysis")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageKey\":\"%s\"%s}".formatted(imageKey, furniture)))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(body, "$.analysisId");
+        // 통합 테스트는 롤백되므로 커밋 후 실행되는 워커를 직접 호출한다.
+        imageAnalysisWorker.analyze(id.longValue());
+
+        return mockMvc.perform(get("/api/v1/images/analysis/{analysisId}", id)
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    private String photoAnalysisPrompt() {
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(gemini).call(prompt.capture());
+        return prompt.getValue().getUserMessage().getText();
     }
 
     private double geminiCallCount() {

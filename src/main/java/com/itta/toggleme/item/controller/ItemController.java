@@ -43,7 +43,7 @@ public class ItemController {
     private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "아이템 기록 저장 (TV는 유튜브 링크, 다른 가구는 사진, 태그 0~3개)")
+    @Operation(summary = "아이템 기록 저장 (TV는 사진 또는 유튜브 링크, 다른 가구는 사진, 태그 0~3개)")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
             @AuthenticationPrincipal Jwt jwt,

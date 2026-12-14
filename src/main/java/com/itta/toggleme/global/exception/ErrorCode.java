@@ -75,7 +75,6 @@ public enum ErrorCode {
     ITEM_MEDIA_INVALID(HttpStatus.BAD_REQUEST, "사진이나 유튜브 링크 중 하나만 입력해 주세요."),
     ITEM_LINK_INVALID(HttpStatus.BAD_REQUEST, "유튜브 영상 링크만 기록할 수 있어요."),
     ITEM_LINK_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "유튜브 링크는 TV에만 기록할 수 있어요."),
-    ITEM_PHOTO_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "TV는 유튜브 링크로 기록해요."),
     ITEM_LINK_PREVIEW_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 링크 미리보기 횟수를 모두 사용했습니다."),
     ITEM_DAILY_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "하루에 올릴 수 있는 사진 수를 넘었습니다."),
     ITEM_FURNITURE_NOT_SELECTED(HttpStatus.FORBIDDEN, "방에 둔 가구에만 기록할 수 있습니다."),
