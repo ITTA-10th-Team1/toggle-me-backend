@@ -2,6 +2,7 @@ package com.itta.toggleme.weather.service;
 
 import com.itta.toggleme.weather.client.KmaWeatherClient;
 import com.itta.toggleme.weather.dto.WeatherResponse;
+import com.itta.toggleme.weather.dto.WeatherResponse.Sky;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,8 +49,15 @@ public class WeatherService {
             if (cached != null && now.isBefore(cached.expiresAt())) {
                 return cached;
             }
-            WeatherResponse weather = client.getObservation(key.nx(), key.ny(), getBaseTime(now));
-            Duration ttl = weather.observedAt() == null ? FAILURE_CACHE_TTL : SUCCESS_CACHE_TTL;
+            WeatherResponse observation = client.getObservation(key.nx(), key.ny(), getBaseTime(now));
+            WeatherResponse weather = observation;
+            if (observation.observedAt() != null) {
+                Sky sky = client.getSkyForecast(key.nx(), key.ny(), getForecastBaseTime(now));
+                weather = new WeatherResponse(
+                        observation.condition(), observation.temperature(), observation.observedAt(), sky
+                );
+            }
+            Duration ttl = weather.sky() == null ? FAILURE_CACHE_TTL : SUCCESS_CACHE_TTL;
             return new CachedWeather(weather, clock.instant().plus(ttl));
         }).weather();
     }
@@ -58,6 +66,12 @@ public class WeatherService {
         OffsetDateTime now = instant.atOffset(KOREA_OFFSET);
         OffsetDateTime hour = now.truncatedTo(ChronoUnit.HOURS);
         return now.getMinute() < 40 ? hour.minusHours(1) : hour;
+    }
+
+    static OffsetDateTime getForecastBaseTime(Instant instant) {
+        OffsetDateTime now = instant.atOffset(KOREA_OFFSET);
+        OffsetDateTime forecastTime = now.truncatedTo(ChronoUnit.HOURS).withMinute(30);
+        return now.getMinute() < 45 ? forecastTime.minusHours(1) : forecastTime;
     }
 
     // 기상청 램버트 정각원추도법으로 위경도를 5km 격자로 바꾼다.
