@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.repository.ItemRepository;
@@ -36,6 +37,7 @@ class ItemServiceDeleteTest {
             mock(FurnitureTypeRepository.class),
             mock(RoomFurnitureRepository.class),
             imageService,
+            mock(DisallowedWordFilter.class),
             List.of()
     );
 

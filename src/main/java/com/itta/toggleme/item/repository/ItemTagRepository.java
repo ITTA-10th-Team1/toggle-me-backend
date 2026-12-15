@@ -23,6 +23,8 @@ public interface ItemTagRepository extends JpaRepository<ItemTag, Long> {
             from ItemTag tag join tag.item item
             where item.member.id = :ownerId
               and item.visibility = :visibility
+              and (item.hiddenReason is null or (:ownerView = true and """ + ItemRepository.OWNER_CAN_SEE + """
+                   ))
               and exists (
                   select 1 from RoomFurniture furniture
                   where furniture.floor.room.id = :roomId
@@ -32,7 +34,8 @@ public interface ItemTagRepository extends JpaRepository<ItemTag, Long> {
     List<RoomTagCandidate> findRoomTagCandidates(
             @Param("roomId") Long roomId,
             @Param("ownerId") Long ownerId,
-            @Param("visibility") ItemVisibility visibility
+            @Param("visibility") ItemVisibility visibility,
+            @Param("ownerView") boolean ownerView
     );
 
     // 취향 카드: 기간 안의 공개 기록에 붙은 태그를 가구 구분 없이 합쳐 센다. 많이 나온 순, 동점이면 이름 순
@@ -43,6 +46,7 @@ public interface ItemTagRepository extends JpaRepository<ItemTag, Long> {
             where item.member.id = :memberId
               and item.visibility = :visibility
               and item.recordedOn between :from and :to
+              and """ + ItemRepository.OWNER_CAN_SEE + """
             group by tag.name
             order by count(tag) desc, tag.name asc
             """)

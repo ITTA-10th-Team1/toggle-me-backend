@@ -195,6 +195,33 @@ class MemberWithdrawalIntegrationTest {
     }
 
     @Test
+    void 신고와_차단_행이_있는_회원도_탈퇴할_수_있다() throws Exception {
+        Member member = localMember();
+        Member other = createMember("다른 회원");
+        Long id = member.getId();
+        Long otherId = other.getId();
+
+        jdbcTemplate.update("""
+                insert into member_block (blocker_id, blocked_id, created_at, updated_at)
+                values (?, ?, utc_timestamp(6), utc_timestamp(6)), (?, ?, utc_timestamp(6), utc_timestamp(6))
+                """, id, otherId, otherId, id);
+        jdbcTemplate.update("""
+                insert into report (reporter_id, target_type, target_id, reason, status, created_at, updated_at)
+                values (?, 'MEMBER', ?, 'OTHER', 'PENDING', utc_timestamp(6), utc_timestamp(6)),
+                       (?, 'MEMBER', ?, 'OTHER', 'PENDING', utc_timestamp(6), utc_timestamp(6))
+                """, id, otherId, otherId, id);
+
+        commitFixtures();
+        mockMvc.perform(withdraw(member, "{\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(count("select count(*) from member where id = ?", id)).isZero();
+        assertThat(count("select count(*) from member_block where blocker_id = ? or blocked_id = ?", id, id)).isZero();
+        assertThat(count("select count(*) from report where reporter_id = ?", id)).isZero();
+        assertThat(count("select count(*) from report where reporter_id = ? and target_id = ?", otherId, id)).isOne();
+    }
+
+    @Test
     void 비밀번호가_틀리거나_없으면_400이고_아무것도_지우지_않는다() throws Exception {
         Member member = localMember();
         commitFixtures();

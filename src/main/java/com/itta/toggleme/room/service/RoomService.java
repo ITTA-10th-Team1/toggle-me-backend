@@ -99,7 +99,7 @@ public class RoomService {
     }
 
     // 다른 회원이 보는 방. 공개 여부는 부르는 쪽(VisibleMemberService)이 먼저 확인한다
-    public SharedRoomResponse getSharedRoom(Long ownerId) {
+    public SharedRoomResponse getSharedRoom(Long ownerId, boolean ownerView) {
         Room room = roomRepository.findFirstByOwnerIdOrderById(ownerId)
                 .filter(found -> found.getStatus() == RoomStatus.ACTIVE)
                 .orElseThrow(RoomNotFoundException::new);
@@ -115,7 +115,7 @@ public class RoomService {
                 floor.getWallStyle().getId(),
                 floor.getFloorStyle().getId(),
                 furniture,
-                roomTagService.getMyRoomTags(ownerId, room.getId())
+                roomTagService.getRoomTags(room, ownerView)
         );
     }
 
