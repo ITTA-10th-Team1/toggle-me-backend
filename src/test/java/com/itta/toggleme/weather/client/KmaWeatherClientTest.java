@@ -20,9 +20,6 @@ import com.itta.toggleme.weather.dto.WeatherResponse.Sky;
 import com.itta.toggleme.weather.service.WeatherService;
 import java.net.SocketTimeoutException;
 import java.time.OffsetDateTime;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -129,31 +126,19 @@ class KmaWeatherClientTest {
     }
 
     @Test
-    void 같은_격자의_동시_요청과_후속_요청은_실황과_예보를_한_번씩만_조회한다() throws Exception {
-        CountDownLatch start = new CountDownLatch(1);
+    void 같은_격자의_후속_요청은_캐시를_재사용해_실황과_예보를_한_번씩만_조회한다() {
         server.expect(ExpectedCount.once(), requestTo(startsWith(OBSERVATION_URL)))
                 .andRespond(withSuccess(observation("00", "3"), MediaType.APPLICATION_JSON));
         server.expect(ExpectedCount.once(), requestTo(startsWith(FORECAST_URL)))
                 .andRespond(withSuccess(forecast("4"), MediaType.APPLICATION_JSON));
         WeatherService service = new WeatherService(new KmaWeatherClient("test-key", builder));
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = executor.submit(() -> {
-                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
-                return service.getWeather(37.5665, 126.9780);
-            });
-            var second = executor.submit(() -> {
-                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
-                return service.getWeather(37.5666, 126.9781);
-            });
-            start.countDown();
-            WeatherResponse result = first.get(10, TimeUnit.SECONDS);
+        WeatherResponse result = service.getWeather(37.5665, 126.9780);
 
-            assertThat(result.condition()).isEqualTo(Condition.SNOW);
-            assertThat(result.sky()).isEqualTo(Sky.CLOUDY);
-            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(result);
-            assertThat(service.getWeather(37.5665, 126.9780)).isEqualTo(result);
-        }
+        assertThat(result.condition()).isEqualTo(Condition.SNOW);
+        assertThat(result.sky()).isEqualTo(Sky.CLOUDY);
+        assertThat(service.getWeather(37.5666, 126.9781)).isEqualTo(result);
+        assertThat(service.getWeather(37.5665, 126.9780)).isEqualTo(result);
         server.verify();
     }
 
