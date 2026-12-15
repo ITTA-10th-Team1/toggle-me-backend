@@ -4,6 +4,7 @@ import com.itta.toggleme.room.domain.RoomFurniture;
 import com.itta.toggleme.room.domain.RoomStatus;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,4 +24,12 @@ public interface RoomFurnitureRepository extends JpaRepository<RoomFurniture, Lo
             @Param("roomStatus") RoomStatus roomStatus,
             @Param("furnitureTypeId") Long furnitureTypeId
     );
+
+    // 회원 탈퇴. room_floor보다 먼저 지운다
+    @Modifying
+    @Query("""
+            delete from RoomFurniture rf
+            where rf.floor.id in (select f.id from RoomFloor f where f.room.owner.id = :ownerId)
+            """)
+    void deleteAllByOwnerId(@Param("ownerId") Long ownerId);
 }

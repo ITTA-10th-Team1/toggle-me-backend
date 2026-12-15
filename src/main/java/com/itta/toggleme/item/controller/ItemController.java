@@ -1,11 +1,14 @@
 package com.itta.toggleme.item.controller;
 
 import com.itta.toggleme.item.domain.ItemSort;
-import com.itta.toggleme.item.dto.RecommendationResponse;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
+import com.itta.toggleme.item.dto.ItemLinkPreviewRequest;
+import com.itta.toggleme.item.dto.ItemLinkPreviewResponse;
 import com.itta.toggleme.item.dto.ItemResponse;
 import com.itta.toggleme.item.dto.ItemUpdateRequest;
+import com.itta.toggleme.item.dto.RecommendationResponse;
+import com.itta.toggleme.item.service.ItemLinkPreviewService;
 import com.itta.toggleme.item.service.ItemRecommendationService;
 import com.itta.toggleme.item.service.ItemService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,9 +40,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class ItemController {
 
     private final ItemService itemService;
+    private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "③ 아이템 기록 저장 (모든 가구 공통, 태그 0~3개)")
+    @Operation(summary = "아이템 기록 저장 (TV는 사진 또는 유튜브 링크, 다른 가구는 사진, 태그 0~3개)")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
             @AuthenticationPrincipal Jwt jwt,
@@ -47,6 +51,15 @@ public class ItemController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(itemService.create(memberId(jwt), request));
+    }
+
+    @Operation(summary = "TV 유튜브 링크 미리보기와 태그 추천 (회원당 하루 30회)")
+    @PostMapping("/link-preview")
+    public ResponseEntity<ItemLinkPreviewResponse> previewLink(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody ItemLinkPreviewRequest request
+    ) {
+        return ResponseEntity.ok(itemLinkPreviewService.preview(memberId(jwt), request.url()));
     }
 
     @Operation(summary = "가구별 하루 기록 조회 (date=YYYY-MM-DD)")
@@ -105,7 +118,7 @@ public class ItemController {
         return ResponseEntity.ok(itemRecommendationService.recommend(memberId(jwt), itemId));
     }
 
-    @Operation(summary = "기록 수정 (보낸 값만 바꿈, 메모는 빈 문자열이면 삭제, 가구 이동 가능, 등록 날짜는 유지)")
+    @Operation(summary = "기록 수정 (메모·공개 여부만. 보낸 값만 바꿈, 메모는 빈 문자열이면 삭제)")
     @PatchMapping("/{itemId}")
     public ResponseEntity<ItemResponse> update(
             @AuthenticationPrincipal Jwt jwt,
@@ -115,7 +128,7 @@ public class ItemController {
         return ResponseEntity.ok(itemService.update(memberId(jwt), itemId, request));
     }
 
-    @Operation(summary = "기록 삭제 (S3 원본도 삭제)")
+    @Operation(summary = "기록 삭제 (사진 기록은 S3 원본도 삭제)")
     @DeleteMapping("/{itemId}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long itemId) {
         itemService.delete(memberId(jwt), itemId);

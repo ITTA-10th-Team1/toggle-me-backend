@@ -51,6 +51,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -127,6 +128,39 @@ class ItemControllerTest {
     }
 
     @Test
+    void 사진_보기_URL을_발급하지_못하면_기록하지_않는다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        given(imageService.createViewUrl(key)).willAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            throw new IllegalStateException("보기 URL 발급 실패");
+        });
+
+        create(member, key, placedTypeIds.get(1), null).andExpect(status().isInternalServerError());
+
+        assertThat(itemRepository.existsByImageKey(key)).isFalse();
+    }
+
+    @Test
+    void 공개_여부를_생략하면_공개로_저장한다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+
+        mockMvc.perform(post("/api/v1/items")
+                        .header("Authorization", bearer(member))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageKey\":\"%s\",\"furnitureTypeId\":%d}".formatted(key, placedTypeIds.get(1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.visibility").value("PUBLIC"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(itemRepository.findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
+                member.getId(), placedTypeIds.get(1), TODAY))
+                .singleElement().extracting(Item::getVisibility).isEqualTo(ItemVisibility.PUBLIC);
+    }
+
+    @Test
     void 방에_없는_가구에는_기록할_수_없다() throws Exception {
         Member member = saveMemberWithRoom(false);
 
@@ -177,17 +211,6 @@ class ItemControllerTest {
 
         create(member, imageKey(member), fridgeTypeId, null).andExpect(status().isCreated());
         create(other, imageKey(other), fridgeTypeId, null).andExpect(status().isCreated());
-    }
-
-    @Test
-    void 카테고리를_냉장고로_바꾸는_것은_하루_제한에_걸리지_않는다() throws Exception {
-        Member member = saveMemberWithRoom(true);
-        create(member, imageKey(member), fridgeTypeId, null).andExpect(status().isCreated());
-        Long itemId = createAndGetId(member, placedTypeIds.get(1));
-
-        update(member, itemId, "{\"furnitureTypeId\":%d}".formatted(fridgeTypeId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.furnitureTypeId").value(fridgeTypeId));
     }
 
     @Test
@@ -295,13 +318,13 @@ class ItemControllerTest {
     }
 
     @Test
-    void 가구_종류와_공개_여부가_없으면_400을_반환한다() throws Exception {
+    void 가구_종류가_없으면_400을_반환한다() throws Exception {
         Member member = saveMemberWithRoom(false);
 
         mockMvc.perform(post("/api/v1/items")
                         .header("Authorization", bearer(member))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"imageKey\":\"%s\"}".formatted(imageKey(member))))
+                        .content("{\"imageKey\":\"%s\",\"visibility\":\"PUBLIC\"}".formatted(imageKey(member))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
     }
@@ -449,31 +472,15 @@ class ItemControllerTest {
     }
 
     @Test
-    void 카테고리를_바꿔도_등록일은_유지된다() throws Exception {
-        Member member = saveMemberWithRoom(false);
-        Item item = itemRepository.save(Item.record(member, furnitureTypeRepository.findById(placedTypeIds.get(1))
-                .orElseThrow(), TODAY.minusDays(5), imageKey(member), null, ItemVisibility.PUBLIC));
-
-        mockMvc.perform(patch("/api/v1/items/{itemId}", item.getId())
-                        .header("Authorization", bearer(member))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"furnitureTypeId\":%d,\"visibility\":\"PUBLIC\"}".formatted(placedTypeIds.get(2))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.furnitureTypeId").value(placedTypeIds.get(2)))
-                .andExpect(jsonPath("$.recordedOn").value(TODAY.minusDays(5).toString()));
-    }
-
-    @Test
-    void 방에_없는_가구로는_카테고리를_바꿀_수_없다() throws Exception {
+    void 수정으로_가구는_바꿀_수_없다() throws Exception {
         Member member = saveMemberWithRoom(false);
         Long itemId = createAndGetId(member, placedTypeIds.get(1));
 
-        mockMvc.perform(patch("/api/v1/items/{itemId}", itemId)
-                        .header("Authorization", bearer(member))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"furnitureTypeId\":%d,\"visibility\":\"PUBLIC\"}".formatted(notPlacedTypeId)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ITEM_FURNITURE_NOT_SELECTED"));
+        // 예전 앱이 furnitureTypeId를 보내도 오류 없이 무시한다(사진·카테고리는 수정 불가로 결정)
+        update(member, itemId, "{\"furnitureTypeId\":%d,\"memo\":\"메모\"}".formatted(placedTypeIds.get(2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.furnitureTypeId").value(placedTypeIds.get(1)))
+                .andExpect(jsonPath("$.memo").value("메모"));
     }
 
     @Test

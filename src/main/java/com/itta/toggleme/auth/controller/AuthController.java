@@ -1,5 +1,6 @@
 package com.itta.toggleme.auth.controller;
 
+import com.itta.toggleme.auth.dto.KakaoCodeLoginRequest;
 import com.itta.toggleme.auth.dto.KakaoLoginRequest;
 import com.itta.toggleme.auth.dto.LocalLoginRequest;
 import com.itta.toggleme.auth.dto.LocalSignUpRequest;
@@ -40,6 +41,12 @@ public class AuthController {
     @PostMapping("/oauth/kakao")
     public ResponseEntity<LoginResponse> loginWithKakao(@Valid @RequestBody KakaoLoginRequest request) {
         return ResponseEntity.ok(authService.loginWithKakao(request.accessToken()));
+    }
+
+    @Operation(summary = "웹 카카오 로그인·회원가입 (인가 코드, redirectUri는 코드를 받을 때 쓴 값과 같아야 함)")
+    @PostMapping("/oauth/kakao/code")
+    public ResponseEntity<LoginResponse> loginWithKakaoCode(@Valid @RequestBody KakaoCodeLoginRequest request) {
+        return ResponseEntity.ok(authService.loginWithKakaoCode(request.code(), request.redirectUri()));
     }
 
     @Operation(summary = "자체 회원가입 (이메일 인증 후 받은 verificationToken 필요, 가입 즉시 토큰 발급)")

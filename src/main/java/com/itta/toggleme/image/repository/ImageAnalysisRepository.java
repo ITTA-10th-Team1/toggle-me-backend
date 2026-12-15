@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,14 +18,17 @@ public interface ImageAnalysisRepository extends JpaRepository<ImageAnalysis, Lo
     @Query("select analysis from ImageAnalysis analysis left join fetch analysis.furnitureType where analysis.id = :id")
     Optional<ImageAnalysis> findByIdWithFurnitureType(@Param("id") Long id);
 
-    // 같은 사진·같은 가구의 끝난 분석이나 아직 만료되지 않은 진행 중 분석. 최근 것부터
+    // 같은 사진·같은 가구의 재사용 가능한 분석을 최근 순으로 읽는다.
+    // 자동 분석은 빈 후보도 정상 완료다. 후보 필드가 없던 옛 완료 행만 제외한다.
     @Query("""
             select analysis from ImageAnalysis analysis
             where analysis.member.id = :memberId
               and analysis.imageKey = :imageKey
               and ((:furnitureTypeId is null and analysis.furnitureType is null)
                    or analysis.furnitureType.id = :furnitureTypeId)
-              and (analysis.status = com.itta.toggleme.image.domain.ImageAnalysisStatus.COMPLETED
+              and ((analysis.status = com.itta.toggleme.image.domain.ImageAnalysisStatus.COMPLETED
+                    and (:furnitureTypeId is not null
+                         or function('json_contains_path' as Integer, analysis.result, 'one', '$.candidates') = 1))
                    or (analysis.status = com.itta.toggleme.image.domain.ImageAnalysisStatus.PENDING
                        and analysis.createdAt > :pendingSince))
             order by analysis.id desc
@@ -53,4 +57,11 @@ public interface ImageAnalysisRepository extends JpaRepository<ImageAnalysis, Lo
     }
 
     long countByMemberIdAndStatusAndCreatedAtAfter(Long memberId, ImageAnalysisStatus status, Instant createdAt);
+
+    long countByMemberIdAndCreatedAtGreaterThanEqual(Long memberId, Instant createdAt);
+
+    // 회원 탈퇴
+    @Modifying
+    @Query("delete from ImageAnalysis a where a.member.id = :memberId")
+    void deleteAllByMemberId(@Param("memberId") Long memberId);
 }

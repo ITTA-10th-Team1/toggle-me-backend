@@ -43,7 +43,11 @@ public class ImageController {
     }
 
     // 분석은 비동기로 처리한다. 202와 analysisId를 받은 앱은 GET으로 status가 PENDING이 아닐 때까지 조회한다
-    @Operation(summary = "② AI 추천 태그 분석 요청 (202 + analysisId, 비동기)")
+    @Operation(
+            summary = "② AI 가구 후보·태그 분석 요청 (202 + analysisId, 비동기)",
+            description = "furnitureTypeId를 비우면 가구 후보를 최대 2개 추천한다. 맞는 가구가 없으면 빈 목록이다. "
+                    + "가구를 지정하면 해당 가구의 태그를 추천한다. 박스의 ID를 지정하면 400을 반환한다."
+    )
     @PostMapping("/analysis")
     public ResponseEntity<ImageAnalysisResponse> requestAnalysis(
             @AuthenticationPrincipal Jwt jwt,

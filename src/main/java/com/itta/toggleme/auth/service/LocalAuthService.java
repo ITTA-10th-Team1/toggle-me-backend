@@ -67,8 +67,11 @@ public class LocalAuthService {
         Member member = found
                 .filter(account -> passwordMatches)
                 .map(LocalAccount::getMember)
-                .filter(foundMember -> foundMember.getStatus() == MemberStatus.ACTIVE)
                 .orElseThrow(CredentialsInvalidException::new);
+        member.requireNotSuspended();
+        if (member.getStatus() != MemberStatus.ACTIVE) {
+            throw new CredentialsInvalidException();
+        }
         return LoginResponse.of(tokenService.issue(member), member);
     }
 

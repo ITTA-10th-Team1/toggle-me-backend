@@ -238,11 +238,33 @@ class RoomControllerTest {
     }
 
     @Test
-    void 빈_가구_목록은_한글_검증_메시지로_400을_반환한다() throws Exception {
+    void 켜진_가구가_있으면_빈_가구_목록을_거부한다() throws Exception {
         mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
                         .header("Authorization", bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"furniture\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FURNITURE_SELECTION"));
+    }
+
+    @Test
+    void 켜진_가구가_없으면_빈_가구_목록을_저장한다() throws Exception {
+        jdbcTemplate.update("UPDATE furniture_type SET status = 'INACTIVE'");
+
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"furniture\":[]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 가구_목록을_생략하면_한글_검증_메시지로_400을_반환한다() throws Exception {
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("furniture"))
                 .andExpect(jsonPath("$.errors[0].reason").value("가구 목록은 필수입니다."));

@@ -7,7 +7,7 @@
 | Flutter 앱 | iOS·Android 클라이언트 |
 | Spring Boot API | 단일 애플리케이션 |
 | MySQL | 주 저장소, 스키마는 Flyway로 관리 |
-| 카카오 API | 로그인 시 카카오 access token 검증과 회원번호 조회 |
+| 카카오 API | 로그인 시 카카오 access token 검증과 회원번호 조회, 웹 로그인의 인가 코드 교환 |
 | Amazon S3 | 이미지 원본 저장, 클라이언트에는 URL로 전달 |
 
 ## 도메인 경계
@@ -72,6 +72,7 @@ Controller → Service → Repository
 ## 인증 흐름
 
 1. 앱이 카카오 SDK로 받은 카카오 access token을 `POST /api/v1/auth/oauth/kakao`로 보낸다
+   - 웹은 SDK가 인가 코드만 주므로 `POST /api/v1/auth/oauth/kakao/code`로 코드와 redirectUri를 보낸다. 서버가 `kauth.kakao.com/oauth/token`으로 코드를 카카오 access token으로 바꾼 뒤 2번부터 같다
 2. 서버가 카카오 토큰 정보 API로 `app_id`가 우리 앱인지 확인하고, 사용자 정보 API로 카카오 회원번호를 얻는다
 3. 소셜 계정(`provider`, `provider_user_id`)으로 회원을 찾고, 없으면 새로 만든다
 4. 서비스 access token(JWT)과 refresh token을 발급한다. refresh token은 해시로만 저장한다

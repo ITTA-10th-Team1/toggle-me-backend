@@ -22,6 +22,9 @@ public interface MemberSearchRepository extends Repository<Member, Long> {
               and (m.id = :viewerId
                    or exists (select 1 from Room r where r.owner = m
                               and r.status = 'ACTIVE' and r.visibility = 'SOCIAL_ON'))
+              and not exists (select 1 from MemberBlock b
+                              where (b.blocker.id = :viewerId and b.blocked = m)
+                                 or (b.blocked.id = :viewerId and b.blocker = m))
             order by m.handle
             """)
     List<MemberSearchResponse> searchByPrefix(

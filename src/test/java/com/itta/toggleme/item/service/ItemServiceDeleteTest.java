@@ -6,8 +6,11 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
@@ -19,6 +22,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -36,6 +40,9 @@ class ItemServiceDeleteTest {
             mock(FurnitureTypeRepository.class),
             mock(RoomFurnitureRepository.class),
             imageService,
+            mock(YouTubeOEmbedClient.class),
+            mock(PlatformTransactionManager.class),
+            mock(DisallowedWordFilter.class),
             List.of()
     );
 
@@ -67,6 +74,18 @@ class ItemServiceDeleteTest {
         itemService.delete(7L, 1L);
 
         assertThatCode(this::runAfterCommit).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 링크_기록을_삭제해도_S3는_호출하지_않는다() {
+        Item linkItem = mock(Item.class);
+        given(itemRepository.findByIdAndMemberId(2L, 7L)).willReturn(Optional.of(linkItem));
+
+        itemService.delete(7L, 2L);
+        runAfterCommit();
+
+        verify(itemRepository).delete(linkItem);
+        verifyNoInteractions(imageService);
     }
 
     private void runAfterCommit() {

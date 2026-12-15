@@ -11,6 +11,8 @@ public record ItemResponse(
         Long furnitureTypeId,
         LocalDate recordedOn,
         String imageUrl,
+        String linkUrl,
+        String linkTitle,
         String memo,
         ItemVisibility visibility,
         // '#' 없는 태그 이름, 고른 순서대로
@@ -24,6 +26,8 @@ public record ItemResponse(
                 item.getFurnitureType().getId(),
                 item.getRecordedOn(),
                 imageUrl,
+                item.getLinkUrl(),
+                item.getLinkTitle(),
                 item.getMemo(),
                 item.getVisibility(),
                 tags,

@@ -4,12 +4,16 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.itta.toggleme.dashboard.dto.DashboardResponse;
 import com.itta.toggleme.dashboard.service.DashboardService;
+import com.itta.toggleme.global.exception.RecentErrors;
 import com.itta.toggleme.global.security.DashboardSecurityConfig;
 import com.itta.toggleme.global.security.PasswordEncoderConfig;
 import java.time.Instant;
@@ -25,12 +29,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(DashboardController.class)
-@Import({DashboardSecurityConfig.class, PasswordEncoderConfig.class})
+@Import({DashboardSecurityConfig.class, PasswordEncoderConfig.class, RecentErrors.class})
 @TestPropertySource(properties = {
         "admin.dashboard.username=dashboard",
         "admin.dashboard.password=secret"
 })
 class DashboardControllerTest {
+
+    private static final String RECENT_ERRORS_PATH = "/api/v1/admin/dashboard/recent-errors";
 
     @Autowired
     private MockMvc mockMvc;
@@ -60,7 +66,7 @@ class DashboardControllerTest {
 
         mockMvc.perform(get("/admin.html").with(httpBasic("dashboard", "secret")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"members\"")));
+                .andExpect(content().string(containsString("id=\"members\"")));
     }
 
     @Test
@@ -69,6 +75,29 @@ class DashboardControllerTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/admin.html").with(httpBasic("dashboard", "wrong")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 최근_서버_오류는_관리자만_조회하고_500_응답에는_내부_정보가_없다() throws Exception {
+        when(dashboardService.getDashboard(anyInt())).thenThrow(new IllegalStateException("dashboard test failure"));
+
+        mockMvc.perform(get("/api/v1/admin/dashboard").param("secret", "비공개")
+                        .with(httpBasic("dashboard", "secret")))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andExpect(content().string(not(containsString("dashboard test failure"))));
+
+        mockMvc.perform(get(RECENT_ERRORS_PATH)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(RECENT_ERRORS_PATH).with(httpBasic("dashboard", "wrong")))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get(RECENT_ERRORS_PATH).with(httpBasic("dashboard", "secret")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].occurredAt").isString())
+                .andExpect(jsonPath("$[0].method").value("GET"))
+                .andExpect(jsonPath("$[0].path").value("/api/v1/admin/dashboard"))
+                .andExpect(jsonPath("$[0].type").value("java.lang.IllegalStateException"))
+                .andExpect(jsonPath("$[0].message").value("dashboard test failure"));
     }
 
     @Test

@@ -18,6 +18,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FurnitureType extends BaseTimeEntity {
 
+    public static final String BOX_CODE = "box";
+    public static final String TV_CODE = "tv";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

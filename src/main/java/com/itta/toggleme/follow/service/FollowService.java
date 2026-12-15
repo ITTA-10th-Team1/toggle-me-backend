@@ -5,9 +5,12 @@ import com.itta.toggleme.follow.dto.MemberProfileResponse;
 import com.itta.toggleme.follow.exception.SelfFollowException;
 import com.itta.toggleme.follow.repository.FollowRepository;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.exception.MemberNotFoundException;
+import com.itta.toggleme.member.repository.MemberRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -20,16 +23,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class FollowService {
 
+    private final MemberRepository memberRepository;
     private final FollowRepository followRepository;
     private final VisibleMemberService visibleMemberService;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void follow(Long memberId, String handle) {
         Member target = visibleMemberService.find(memberId, handle);
         if (target.getId().equals(memberId)) {
             throw new SelfFollowException();
         }
-        followRepository.insertIfAbsent(memberId, target.getId());
+        Long targetId = target.getId();
+        // 차단과 같은 순서로 회원을 잠근 뒤 공개 여부와 차단을 다시 확인한다
+        if (memberRepository.lockPair(memberId, targetId).size() != 2
+                || !visibleMemberService.find(memberId, handle).getId().equals(targetId)) {
+            throw new MemberNotFoundException();
+        }
+        followRepository.insertIfAbsent(memberId, targetId);
     }
 
     @Transactional
@@ -44,21 +54,23 @@ public class FollowService {
                 targetId,
                 target.getHandle(),
                 target.getNickname(),
-                followRepository.countFollowers(targetId),
-                followRepository.countFollowing(targetId),
+                followRepository.countFollowers(targetId, memberId),
+                followRepository.countFollowing(targetId, memberId),
                 followRepository.existsByFollowerIdAndFolloweeId(memberId, targetId),
                 visibleMemberService.isRoomPublic(targetId)
         );
     }
 
     public List<FollowMemberResponse> getFollowers(Long memberId, String handle) {
-        return followRepository.findFollowers(visibleMemberService.find(memberId, handle).getId()).stream()
+        return followRepository.findFollowers(visibleMemberService.find(memberId, handle).getId(), memberId)
+                .stream()
                 .map(FollowMemberResponse::from)
                 .toList();
     }
 
     public List<FollowMemberResponse> getFollowing(Long memberId, String handle) {
-        return followRepository.findFollowing(visibleMemberService.find(memberId, handle).getId()).stream()
+        return followRepository.findFollowing(visibleMemberService.find(memberId, handle).getId(), memberId)
+                .stream()
                 .map(FollowMemberResponse::from)
                 .toList();
     }
