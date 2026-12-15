@@ -6,6 +6,7 @@ import com.itta.toggleme.image.domain.ImageAnalysisResult;
 import com.itta.toggleme.image.domain.ImageAnalysisResult.FurnitureCandidate;
 import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.net.MalformedURLException;
@@ -69,14 +70,16 @@ public class ImageAnalysisWorker {
         return imageKey.endsWith(".heic");
     }
 
+    static String autoPromptFor(Set<String> activeCodes) {
+        String guides = FurnitureTagGuide.all().entrySet().stream()
+                .filter(entry -> activeCodes.contains(entry.getKey()))
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> "- " + entry.getKey() + ": " + entry.getValue().replace('\n', ' '))
+                .collect(Collectors.joining("\n"));
+        return PROMPT + AUTO_PROMPT + guides;
+    }
+
     static String promptFor(FurnitureType furnitureType) {
-        if (furnitureType == null) {
-            String guides = FurnitureTagGuide.all().entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .map(entry -> "- " + entry.getKey() + ": " + entry.getValue().replace('\n', ' '))
-                    .collect(Collectors.joining("\n"));
-            return PROMPT + AUTO_PROMPT + guides;
-        }
         return FurnitureTagGuide.forCode(furnitureType.getCode())
                 .map(guide -> PROMPT + guide + "\n")
                 .orElse(PROMPT);
@@ -97,10 +100,9 @@ public class ImageAnalysisWorker {
         try {
             FurnitureType furnitureType = analysis.getFurnitureType();
             String imageKey = analysis.getImageKey();
-            String prompt = promptFor(furnitureType);
             ImageAnalysisResult result = furnitureType == null
-                    ? analyzeCandidates(imageKey, prompt)
-                    : analyzeTags(imageKey, prompt, furnitureType.getCode());
+                    ? analyzeCandidates(imageKey)
+                    : analyzeTags(imageKey, promptFor(furnitureType), furnitureType.getCode());
             // 모델이 빈 응답을 주면 결과 없는 COMPLETED가 되지 않게 실패로 둔다. 앱은 태그 없이 기록을 이어간다
             if (result == null) {
                 log.warn("Image analysis {} failed: empty result", analysisId);
@@ -115,7 +117,12 @@ public class ImageAnalysisWorker {
         imageAnalysisRepository.save(analysis);
     }
 
-    private ImageAnalysisResult analyzeCandidates(String imageKey, String prompt) throws MalformedURLException {
+    private ImageAnalysisResult analyzeCandidates(String imageKey) throws MalformedURLException {
+        Map<String, Long> candidateIds = furnitureTypeRepository.findAllByStatusOrderByDisplayOrder(CatalogStatus.ACTIVE)
+                .stream()
+                .filter(type -> FurnitureTagGuide.forCode(type.getCode()).isPresent())
+                .collect(Collectors.toMap(FurnitureType::getCode, FurnitureType::getId));
+        String prompt = autoPromptFor(candidateIds.keySet());
         ImageAnalysisModelResult model = analyzeImage(imageKey, prompt, ImageAnalysisModelResult.class);
         if (model == null) {
             return null;
@@ -124,11 +131,12 @@ public class ImageAnalysisWorker {
         Set<String> seen = new HashSet<>();
         for (ImageAnalysisModelResult.Candidate candidate : model.candidates()) {
             String code = candidate.furniture();
-            if (FurnitureTagGuide.forCode(code).isEmpty() || !seen.add(code)) {
+            Long furnitureTypeId = candidateIds.get(code);
+            if (furnitureTypeId == null || !seen.add(code)) {
                 continue;
             }
-            furnitureTypeRepository.findByCode(code).ifPresent(type -> candidates.add(new FurnitureCandidate(
-                    type.getId(), code, candidate.tags(), searchQueriesFor(code, candidate.searchQueries()))));
+            candidates.add(new FurnitureCandidate(
+                    furnitureTypeId, code, candidate.tags(), searchQueriesFor(code, candidate.searchQueries())));
             if (candidates.size() == MAX_CANDIDATES) {
                 break;
             }

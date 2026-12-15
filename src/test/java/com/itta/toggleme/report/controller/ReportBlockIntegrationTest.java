@@ -1,6 +1,7 @@
 package com.itta.toggleme.report.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -20,6 +21,10 @@ import com.itta.toggleme.auth.service.TokenService;
 import com.itta.toggleme.follow.repository.FollowRepository;
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.item.domain.Item;
+import com.itta.toggleme.item.domain.ItemVisibility;
+import com.itta.toggleme.item.domain.YouTubeLink;
+import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.member.domain.LocalAccount;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.SocialAccount;
@@ -100,6 +105,9 @@ class ReportBlockIntegrationTest {
 
     @Autowired
     private FurnitureTypeRepository furnitureTypes;
+
+    @Autowired
+    private ItemRepository items;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -241,6 +249,24 @@ class ReportBlockIntegrationTest {
         assertThat(reportStatus(reportId)).isEqualTo("DISMISSED");
         assertThat(hiddenReason(itemId)).isNull();
         assertRoomItems(viewer, 1);
+    }
+
+    @Test
+    void 관리자_신고_목록은_사진과_링크_각각의_이미지를_보여준다() throws Exception {
+        long photoId = createItem("PUBLIC");
+        YouTubeLink link = YouTubeLink.parse("https://youtu.be/dQw4w9WgXcQ");
+        var tv = furnitureTypes.findByCode("tv").orElseThrow();
+        long linkId = items.save(Item.recordLink(owner, tv, LocalDate.now(SERVICE_ZONE),
+                link, "영상 제목", null, ItemVisibility.PUBLIC)).getId();
+        reportItem(viewer, photoId, "SPAM").andExpect(status().isNoContent());
+        reportItem(viewer, linkId, "SPAM").andExpect(status().isNoContent());
+
+        admin(get(ADMIN_REPORTS).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.imageUrl", photoId)
+                        .value(contains("https://view.example/photo.jpg")))
+                .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.imageUrl", linkId)
+                        .value(contains(link.thumbnailUrl())));
     }
 
     @Test

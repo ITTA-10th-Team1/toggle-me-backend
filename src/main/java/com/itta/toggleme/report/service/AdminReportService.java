@@ -1,12 +1,12 @@
 package com.itta.toggleme.report.service;
 
-import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemHiddenReason;
 import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
+import com.itta.toggleme.item.service.ItemService;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.MemberStatus;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
@@ -38,7 +38,7 @@ public class AdminReportService {
     private final ItemRepository itemRepository;
     private final ItemTagRepository itemTagRepository;
     private final MemberRepository memberRepository;
-    private final ImageService imageService;
+    private final ItemService itemService;
 
     public Page<AdminReportResponse> getReports(ReportStatus status, Pageable page) {
         return reportRepository.findByStatus(status, page).map(this::toResponse);
@@ -139,7 +139,7 @@ public class AdminReportService {
         List<String> tags = itemTagRepository.findAllByItemIdOrderByPosition(item.getId()).stream()
                 .map(ItemTag::getName)
                 .toList();
-        return new Target(false, item.getMember().getHandle(), null, imageService.createViewUrl(item.getImageKey()),
+        return new Target(false, item.getMember().getHandle(), null, itemService.resolveImageUrl(item),
                 item.getMemo(), tags);
     }
 }

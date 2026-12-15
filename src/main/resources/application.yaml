@@ -81,6 +81,9 @@ naver:
   client-id: ${NAVER_CLIENT_ID:}
   client-secret: ${NAVER_CLIENT_SECRET:}
 
+youtube:
+  api-key: ${YOUTUBE_API_KEY:}
+
 kma:
   service-key: ${KMA_SERVICE_KEY:}
 

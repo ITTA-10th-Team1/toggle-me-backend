@@ -2,10 +2,12 @@ package com.itta.toggleme.item.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
-import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemSort;
+import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemVisibility;
+import com.itta.toggleme.item.domain.YouTubeLink;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemResponse;
@@ -13,6 +15,8 @@ import com.itta.toggleme.item.dto.ItemUpdateRequest;
 import com.itta.toggleme.item.exception.ItemDailyLimitExceededException;
 import com.itta.toggleme.item.exception.ItemFurnitureNotSelectedException;
 import com.itta.toggleme.item.exception.ItemImageInvalidException;
+import com.itta.toggleme.item.exception.ItemLinkNotAllowedException;
+import com.itta.toggleme.item.exception.ItemMediaInvalidException;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
 import com.itta.toggleme.item.exception.ItemTagInvalidException;
 import com.itta.toggleme.item.repository.ItemRepository;
@@ -36,12 +40,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.data.domain.Limit;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 모든 가구의 아이템 등록·조회·수정·삭제가 거치는 곳. 가구별 규칙은 ItemRecordHandler로 분기한다
 @Slf4j
@@ -60,6 +67,9 @@ public class ItemService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
+    private final YouTubeOEmbedClient youTubeOEmbedClient;
+    private final TransactionTemplate writeTransaction;
+    private final TransactionTemplate outsideTransaction;
     private final DisallowedWordFilter disallowedWordFilter;
     private final Map<String, ItemRecordHandler> handlers;
 
@@ -70,6 +80,8 @@ public class ItemService {
             FurnitureTypeRepository furnitureTypeRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
+            YouTubeOEmbedClient youTubeOEmbedClient,
+            PlatformTransactionManager transactionManager,
             DisallowedWordFilter disallowedWordFilter,
             List<ItemRecordHandler> handlers
     ) {
@@ -79,6 +91,10 @@ public class ItemService {
         this.furnitureTypeRepository = furnitureTypeRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
+        this.youTubeOEmbedClient = youTubeOEmbedClient;
+        this.writeTransaction = new TransactionTemplate(transactionManager);
+        this.outsideTransaction = new TransactionTemplate(transactionManager);
+        this.outsideTransaction.setPropagationBehavior(TransactionTemplate.PROPAGATION_NOT_SUPPORTED);
         this.disallowedWordFilter = disallowedWordFilter;
         // 같은 가구 code의 핸들러가 둘이면 기동할 때 실패한다
         this.handlers = handlers.stream()
@@ -110,51 +126,81 @@ public class ItemService {
                 : itemRepository.findRoomItems(memberId, furnitureTypeId, true, cursor, limit));
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.SUPPORTS)
     public ItemResponse create(Long memberId, ItemCreateRequest request) {
-        Item item = record(memberId, request);
-        List<String> tags = itemTagRepository.findAllByItemIdOrderByPosition(item.getId()).stream()
-                .map(ItemTag::getName)
-                .toList();
-        return ItemResponse.from(item, imageService.createViewUrl(item.getImageKey()), tags);
-    }
-
-    @Transactional
-    public Item record(Long memberId, ItemCreateRequest request) {
+        String imageKey = request.imageKey();
+        String linkUrl = request.linkUrl();
+        if ((imageKey == null) == (linkUrl == null)) {
+            throw new ItemMediaInvalidException();
+        }
         disallowedWordFilter.validate(request.memo());
         List<String> tagNames = normalizeTags(request.tags());
-        // 회원 행을 잠가 같은 회원의 동시 등록이 가구별 개수 제한을 넘지 않게 하고, 같은 이미지 키가 동시에 쓰이는 것도 막는다
-        Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
-        FurnitureType furnitureType = furnitureTypeRepository.findById(request.furnitureTypeId())
-                .orElseThrow(FurnitureTypeNotFoundException::new);
-        ItemRecordHandler handler = handlers.get(furnitureType.getCode());
+        if (!memberRepository.existsById(memberId)) {
+            throw new MemberNotFoundException();
+        }
+        requireRecordableFurniture(memberId, request, LocalDate.now(SERVICE_ZONE));
+        requireUnusedImage(imageKey);
 
-        requireFurnitureSelected(memberId, furnitureType);
+        // 외부 응답을 기다리는 동안 DB 트랜잭션과 회원 행 잠금을 잡지 않는다.
+        RecordMedia media = outsideTransaction.execute(status -> {
+            if (linkUrl != null) {
+                YouTubeLink link = YouTubeLink.parse(linkUrl);
+                return new RecordMedia(link, youTubeOEmbedClient.findTitle(link.url()), link.thumbnailUrl());
+            }
+            if (!imageService.isUploadedBy(memberId, imageKey)) {
+                throw new ItemImageInvalidException();
+            }
+            return new RecordMedia(null, null, imageService.createViewUrl(imageKey));
+        });
+        Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
+        return ItemResponse.from(item, media.imageUrl(), tagNames);
+    }
+
+    private Item record(Long memberId, ItemCreateRequest request, RecordMedia media, List<String> tagNames) {
+        // 외부 호출 중 조건이 바뀌었을 수 있으므로 회원 행을 잠그고 다시 확인한다.
+        Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
         LocalDate recordedOn = LocalDate.now(SERVICE_ZONE);
-        requireWithinDailyLimit(memberId, furnitureType, recordedOn);
+        FurnitureType furnitureType = requireRecordableFurniture(memberId, request, recordedOn);
+        ItemRecordHandler handler = handlers.get(furnitureType.getCode());
         if (handler != null) {
             handler.validate(memberId, furnitureType, request);
         }
-        if (itemRepository.existsByImageKey(request.imageKey())
-                || !imageService.isUploadedBy(memberId, request.imageKey())) {
-            throw new ItemImageInvalidException();
-        }
+        requireUnusedImage(request.imageKey());
 
         // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
-        // 소셜을 도입할 때는 사용자가 공개 여부를 직접 고르게 바꾼다.
         ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
-        Item item = itemRepository.save(Item.record(
-                member,
-                furnitureType,
-                recordedOn,
-                request.imageKey(),
-                request.memo(),
-                visibility
-        ));
+        Item item = media.link() == null
+                ? Item.record(member, furnitureType, recordedOn, request.imageKey(), request.memo(), visibility)
+                : Item.recordLink(member, furnitureType, recordedOn, media.link(), media.title(),
+                        request.memo(), visibility);
+        item = itemRepository.save(item);
         for (int position = 0; position < tagNames.size(); position++) {
             itemTagRepository.save(ItemTag.of(item, tagNames.get(position), position));
         }
         return item;
+    }
+
+    private FurnitureType requireRecordableFurniture(Long memberId, ItemCreateRequest request, LocalDate recordedOn) {
+        FurnitureType furnitureType = furnitureTypeRepository.findById(request.furnitureTypeId())
+                .orElseThrow(FurnitureTypeNotFoundException::new);
+        if (request.linkUrl() != null && !FurnitureType.TV_CODE.equals(furnitureType.getCode())) {
+            throw new ItemLinkNotAllowedException();
+        }
+        if (request.imageKey() != null && request.imageKey().isBlank()) {
+            throw new ItemMediaInvalidException();
+        }
+        requireFurnitureSelected(memberId, furnitureType);
+        requireWithinDailyLimit(memberId, furnitureType, recordedOn);
+        return furnitureType;
+    }
+
+    private void requireUnusedImage(String imageKey) {
+        if (imageKey != null && itemRepository.existsByImageKey(imageKey)) {
+            throw new ItemImageInvalidException();
+        }
+    }
+
+    private record RecordMedia(YouTubeLink link, String title, String imageUrl) {
     }
 
     // 그날 기록한 아이템. 가구가 방에 켜져 있는지는 보지 않는다(방에서 뺀 뒤에도 기록은 볼 수 있다)
@@ -178,7 +224,7 @@ public class ItemService {
                 .map(entry -> new ItemCalendarDayResponse(
                         entry.getKey(),
                         entry.getValue().size(),
-                        imageService.createViewUrl(entry.getValue().getFirst().getImageKey())
+                        resolveImageUrl(entry.getValue().getFirst())
                 ))
                 .toList();
     }
@@ -213,6 +259,9 @@ public class ItemService {
         itemRepository.delete(item);
         // DB 삭제가 확정된 뒤에 S3 파일을 지운다. 롤백되면 사진은 남는다
         String imageKey = item.getImageKey();
+        if (imageKey == null) {
+            return;
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -275,6 +324,11 @@ public class ItemService {
         }
     }
 
+    public String resolveImageUrl(Item item) {
+        String imageKey = item.getImageKey();
+        return imageKey == null ? item.getLinkThumbnailUrl() : imageService.createViewUrl(imageKey);
+    }
+
     // 태그는 한 번에 모아 조회한다
     private List<ItemResponse> toResponses(List<Item> items) {
         Map<Long, List<String>> tagsByItemId = itemTagRepository
@@ -282,7 +336,7 @@ public class ItemService {
                 .collect(Collectors.groupingBy(tag -> tag.getItem().getId(),
                         Collectors.mapping(ItemTag::getName, Collectors.toList())));
         return items.stream()
-                .map(item -> ItemResponse.from(item, imageService.createViewUrl(item.getImageKey()),
+                .map(item -> ItemResponse.from(item, resolveImageUrl(item),
                         tagsByItemId.getOrDefault(item.getId(), List.of())))
                 .toList();
     }
