@@ -6,7 +6,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.itta.toggleme.image.domain.ImageAnalysis;
 import com.itta.toggleme.image.domain.ImageAnalysisModelResult;
@@ -16,6 +15,7 @@ import com.itta.toggleme.image.domain.ImageAnalysisResult;
 import com.itta.toggleme.image.domain.ImageAnalysisResult.FurnitureCandidate;
 import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.time.Instant;
@@ -111,7 +111,7 @@ class ImageAnalysisWorkerTest {
 
     @Test
     void 자동_모드_프롬프트에는_모든_가구_코드와_지침이_들어간다() {
-        String prompt = ImageAnalysisWorker.promptFor(null);
+        String prompt = ImageAnalysisWorker.autoPromptFor(FurnitureTagGuide.all().keySet());
 
         assertThat(prompt).contains("candidates에 최대 2개", "음식 스크린샷")
                 .contains("사람 얼굴이 중심인 셀카면 candidates를 빈 배열로 둔다.")
@@ -122,11 +122,11 @@ class ImageAnalysisWorkerTest {
 
     @Test
     void 자동_모드는_조회한_고유_후보_두_개를_저장하고_첫_후보_값을_최상위에도_둔다() {
-        stubFurniture("fridge", 1L);
-        stubFurniture("mirror", 2L);
-        stubFurniture("bookshelf", 3L);
+        given(furnitureTypeRepository.findAllByStatusOrderByDisplayOrder(CatalogStatus.ACTIVE))
+                .willReturn(List.of(furniture("fridge", 1L), furniture("mirror", 2L), furniture("bookshelf", 3L)));
         ImageAnalysisModelResult model = new ImageAnalysisModelResult(List.of(
                 new Candidate("unknown", List.of("모르는 가구"), List.of()),
+                new Candidate("tv", List.of("비활성 가구"), List.of()),
                 new Candidate("mirror", List.of(" 데일리 ", "#데일리", "코트"), List.of(" 가을 베이지 코트 ")),
                 new Candidate("mirror", List.of("중복 후보"), List.of("다른 검색어")),
                 new Candidate("fridge", List.of("파스타"), List.of("버릴 검색어")),
@@ -141,7 +141,7 @@ class ImageAnalysisWorkerTest {
         );
         assertThat(result.tags()).containsExactly("#데일리", "#코트");
         assertThat(result.searchQueries()).containsExactly("가을 베이지 코트");
-        verify(furnitureTypeRepository).findByCode("mirror");
+        verify(furnitureTypeRepository).findAllByStatusOrderByDisplayOrder(CatalogStatus.ACTIVE);
     }
 
     @Test
@@ -151,7 +151,7 @@ class ImageAnalysisWorkerTest {
 
         assertThat(analysis.getStatus()).isEqualTo(ImageAnalysisStatus.COMPLETED);
         assertThat(analysis.getResult()).isEqualTo(new ImageAnalysisResult(List.of(), List.of(), List.of()));
-        verifyNoInteractions(furnitureTypeRepository);
+        verify(furnitureTypeRepository).findAllByStatusOrderByDisplayOrder(CatalogStatus.ACTIVE);
     }
 
     @Test
@@ -163,7 +163,7 @@ class ImageAnalysisWorkerTest {
 
         assertThat(analysis.getStatus()).isEqualTo(ImageAnalysisStatus.COMPLETED);
         assertThat(analysis.getResult()).isEqualTo(new ImageAnalysisResult(List.of(), List.of(), List.of()));
-        verifyNoInteractions(furnitureTypeRepository);
+        verify(furnitureTypeRepository).findAllByStatusOrderByDisplayOrder(CatalogStatus.ACTIVE);
     }
 
     private <T> ImageAnalysis analyzeWith(String furnitureCode, Class<T> modelType, T modelOutput) {
@@ -193,9 +193,9 @@ class ImageAnalysisWorkerTest {
         return analysis;
     }
 
-    private void stubFurniture(String code, Long furnitureTypeId) {
+    private FurnitureType furniture(String code, Long furnitureTypeId) {
         FurnitureType type = FurnitureType.create(code, "가구", 1);
         ReflectionTestUtils.setField(type, "id", furnitureTypeId);
-        given(furnitureTypeRepository.findByCode(code)).willReturn(Optional.of(type));
+        return type;
     }
 }

@@ -68,6 +68,18 @@ class KakaoLoginTest {
     }
 
     @Test
+    void 카카오_닉네임에_금칙어가_있으면_기본_닉네임으로_가입한다() throws Exception {
+        String kakaoId = randomKakaoId();
+        given(kakaoClient.getUserInfo(anyString())).willReturn(new KakaoUserInfo(kakaoId, "별명 FuCk"));
+
+        login().andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+
+        assertThat(socialAccountRepository.findWithMember(SocialProvider.KAKAO, kakaoId))
+                .hasValueSatisfying(account -> assertThat(account.getMember().getNickname()).isEqualTo("토글러"));
+    }
+
+    @Test
     void 온보딩을_마치지_않은_회원은_다시_로그인해도_온보딩이_필요하다() throws Exception {
         String kakaoId = randomKakaoId();
         given(kakaoClient.getUserInfo(anyString())).willReturn(new KakaoUserInfo(kakaoId, "카카오닉네임"));

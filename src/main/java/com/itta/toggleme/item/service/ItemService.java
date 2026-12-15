@@ -1,5 +1,6 @@
 package com.itta.toggleme.item.service;
 
+import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
@@ -69,6 +70,7 @@ public class ItemService {
     private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate outsideTransaction;
+    private final DisallowedWordFilter disallowedWordFilter;
     private final Map<String, ItemRecordHandler> handlers;
 
     public ItemService(
@@ -80,6 +82,7 @@ public class ItemService {
             ImageService imageService,
             YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
+            DisallowedWordFilter disallowedWordFilter,
             List<ItemRecordHandler> handlers
     ) {
         this.itemRepository = itemRepository;
@@ -92,6 +95,7 @@ public class ItemService {
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction.setPropagationBehavior(TransactionTemplate.PROPAGATION_NOT_SUPPORTED);
+        this.disallowedWordFilter = disallowedWordFilter;
         // 같은 가구 code의 핸들러가 둘이면 기동할 때 실패한다
         this.handlers = handlers.stream()
                 .collect(Collectors.toMap(ItemRecordHandler::furnitureCode, Function.identity()));
@@ -129,6 +133,7 @@ public class ItemService {
         if ((imageKey == null) == (linkUrl == null)) {
             throw new ItemMediaInvalidException();
         }
+        disallowedWordFilter.validate(request.memo());
         List<String> tagNames = normalizeTags(request.tags());
         if (!memberRepository.existsById(memberId)) {
             throw new MemberNotFoundException();
@@ -240,7 +245,10 @@ public class ItemService {
     // 메모·공개 여부만 바꾼다. 등록일·사진·카테고리·태그는 바꾸지 않는다
     @Transactional
     public ItemResponse update(Long memberId, Long itemId, ItemUpdateRequest request) {
-        Item item = findMyItem(memberId, itemId);
+        Item item = itemRepository.findByIdForUpdate(itemId)
+                .filter(found -> found.getMember().getId().equals(memberId) && !found.isQuarantined())
+                .orElseThrow(ItemNotFoundException::new);
+        disallowedWordFilter.validate(request.memo());
         item.update(request.memo(), request.visibility());
         return toResponses(List.of(item)).getFirst();
     }
@@ -291,7 +299,9 @@ public class ItemService {
     }
 
     private Item findMyItem(Long memberId, Long itemId) {
-        return itemRepository.findByIdAndMemberId(itemId, memberId).orElseThrow(ItemNotFoundException::new);
+        return itemRepository.findByIdAndMemberId(itemId, memberId)
+                .filter(item -> !item.isQuarantined())
+                .orElseThrow(ItemNotFoundException::new);
     }
 
     private void requireActiveFurniture(Long ownerId, Long furnitureTypeId) {
@@ -314,7 +324,7 @@ public class ItemService {
         }
     }
 
-    private String resolveImageUrl(Item item) {
+    public String resolveImageUrl(Item item) {
         String imageKey = item.getImageKey();
         return imageKey == null ? item.getLinkThumbnailUrl() : imageService.createViewUrl(imageKey);
     }
@@ -332,7 +342,7 @@ public class ItemService {
     }
 
     // '#'와 앞뒤 공백을 떼고 소문자로 바꾼 뒤 같은 태그는 하나만 남긴다. 같은 태그가 같은 값으로 저장돼야 방 태그 집계가 맞는다
-    private static List<String> normalizeTags(List<String> tags) {
+    private List<String> normalizeTags(List<String> tags) {
         if (tags == null) {
             return List.of();
         }
@@ -342,6 +352,7 @@ public class ItemService {
                     if (name.isEmpty() || name.length() > MAX_TAG_LENGTH) {
                         throw new ItemTagInvalidException();
                     }
+                    disallowedWordFilter.validate(name);
                     return name;
                 })
                 .distinct()

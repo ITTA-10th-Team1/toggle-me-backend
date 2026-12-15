@@ -38,6 +38,7 @@ public enum ErrorCode {
     // member
     HANDLE_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "회원 핸들 생성에 실패했습니다."),
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."),
+    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN, "이용이 정지된 회원입니다."),
     HANDLE_INVALID(HttpStatus.BAD_REQUEST, "핸들 형식이 올바르지 않습니다."),
     HANDLE_RESERVED(HttpStatus.BAD_REQUEST, "사용할 수 없는 핸들입니다."),
     HANDLE_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 핸들입니다."),
@@ -49,6 +50,12 @@ public enum ErrorCode {
 
     // follow
     FOLLOW_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 팔로우할 수 없습니다."),
+
+    BLOCK_SELF(HttpStatus.BAD_REQUEST, "자기 자신은 차단할 수 없습니다."),
+
+    // 신고
+    REPORT_SELF(HttpStatus.BAD_REQUEST, "자신이나 자신의 기록은 신고할 수 없습니다."),
+    REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),
 
     // room
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "방을 찾을 수 없습니다."),
@@ -63,7 +70,7 @@ public enum ErrorCode {
 
     // image
     IMAGE_INVALID(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지입니다."),
-    IMAGE_ANALYSIS_UNSUPPORTED(HttpStatus.BAD_REQUEST, "박스는 AI 분석을 하지 않습니다."),
+    IMAGE_ANALYSIS_UNSUPPORTED(HttpStatus.BAD_REQUEST, "이 가구는 AI 분석을 하지 않습니다."),
     IMAGE_ANALYSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "이미지 분석을 찾을 수 없습니다."),
     IMAGE_ANALYSIS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "분석 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
     IMAGE_ANALYSIS_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "진행 중인 분석이 많습니다. 잠시 후 다시 시도해 주세요."),

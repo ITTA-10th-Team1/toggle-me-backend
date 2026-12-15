@@ -32,7 +32,7 @@ public class SocialLoginProcessor {
     }
 
     private Member register(SocialProvider provider, String providerUserId, String nickname) {
-        Member member = memberService.register(nickname);
+        Member member = memberService.registerSocial(nickname);
         // 동시에 같은 계정이 가입하면 이 시점(flush)에 unique 위반이 나도록 바로 반영한다
         socialAccountRepository.saveAndFlush(SocialAccount.connect(member, provider, providerUserId));
         return member;

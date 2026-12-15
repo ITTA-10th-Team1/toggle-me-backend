@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -57,6 +58,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -263,7 +265,21 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void 비활성_TV를_선택한_사진_분석은_TV_지침을_사용한다() throws Exception {
+    void 비활성_TV로_사진_분석을_요청하면_400이고_AI를_부르지_않는다() throws Exception {
+        mockMvc.perform(post("/api/v1/images/analysis")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageKey\":\"%s\",\"furnitureTypeId\":%d}".formatted(uploadedPhoto(), tvId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_UNSUPPORTED"));
+
+        verify(gemini, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void 활성_TV를_선택한_사진_분석은_TV_지침을_사용한다() throws Exception {
+        activateTv();
+
         analyzePhoto(tvId, """
                 {"tags":["#드라마"],"searchQueries":["버릴 검색어"]}
                 """)
@@ -278,7 +294,19 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void 자동_분석은_비활성_TV를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+    void 자동_분석은_비활성_TV를_지침과_후보에서_뺀다() throws Exception {
+        analyzePhoto(null, """
+                {"candidates":[{"furniture":"tv","tags":["드라마"],"searchQueries":[]}]}
+                """)
+                .andExpect(jsonPath("$.result.candidates").isEmpty());
+
+        assertThat(photoAnalysisPrompt()).doesNotContain("- tv:");
+    }
+
+    @Test
+    void 자동_분석은_활성_TV를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+        activateTv();
+
         analyzePhoto(null, """
                 {"candidates":[{"furniture":"tv","tags":["드라마"],"searchQueries":["버릴 검색어"]}]}
                 """)
@@ -288,6 +316,13 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
 
         assertThat(photoAnalysisPrompt()).contains("- tv: TV에 기록하는 영상 콘텐츠 사진이다");
+    }
+
+    // 디자인 좌표가 오면 마이그레이션으로 켤 상태를 테스트 안에서만 만든다(테스트 트랜잭션이 롤백한다)
+    private void activateTv() {
+        FurnitureType tv = furnitureTypeRepository.findById(tvId).orElseThrow();
+        ReflectionTestUtils.setField(tv, "status", CatalogStatus.ACTIVE);
+        furnitureTypeRepository.saveAndFlush(tv);
     }
 
     @Test

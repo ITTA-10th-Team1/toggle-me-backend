@@ -8,12 +8,15 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import com.itta.toggleme.member.exception.MemberSuspendedException;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Getter
 @Entity
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member extends BaseTimeEntity {
 
@@ -63,6 +66,24 @@ public class Member extends BaseTimeEntity {
         this.handle = handle;
         this.nickname = nickname;
         this.profileCompleted = true;
+    }
+
+    public void requireNotSuspended() {
+        if (status == MemberStatus.SUSPENDED) {
+            throw new MemberSuspendedException();
+        }
+    }
+
+    public void suspend() {
+        if (status == MemberStatus.ACTIVE) {
+            status = MemberStatus.SUSPENDED;
+        }
+    }
+
+    public void unsuspend() {
+        if (status == MemberStatus.SUSPENDED) {
+            status = MemberStatus.ACTIVE;
+        }
     }
 
     public OnboardingStep getOnboardingStep() {
