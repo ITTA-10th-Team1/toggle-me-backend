@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.itta.toggleme.auth.client.GoogleIdTokenVerifier;
+import com.itta.toggleme.auth.client.GoogleUserInfo;
 import com.itta.toggleme.auth.client.KakaoClient;
 import com.itta.toggleme.auth.client.KakaoOAuthClient;
 import com.itta.toggleme.auth.client.KakaoUnlinkClient;
@@ -16,6 +19,8 @@ import com.itta.toggleme.auth.client.KakaoUserInfo;
 import com.itta.toggleme.auth.domain.EmailVerification;
 import com.itta.toggleme.auth.domain.EmailVerificationPurpose;
 import com.itta.toggleme.auth.domain.RefreshToken;
+import com.itta.toggleme.auth.exception.GoogleApiException;
+import com.itta.toggleme.auth.exception.InvalidGoogleTokenException;
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
 import com.itta.toggleme.auth.exception.KakaoApiException;
 import com.itta.toggleme.auth.repository.EmailVerificationRepository;
@@ -109,6 +114,8 @@ class MemberWithdrawalIntegrationTest {
     private KakaoOAuthClient kakaoOAuthClient;
     @MockitoBean
     private KakaoUnlinkClient kakaoUnlinkClient;
+    @MockitoBean
+    private GoogleIdTokenVerifier googleIdTokenVerifier;
     @MockitoBean
     private ImageService imageService;
 
@@ -323,6 +330,63 @@ class MemberWithdrawalIntegrationTest {
         fixtureEmail = suffix + "@example.com";
         localAccountRepository.save(LocalAccount.create(member, "login" + suffix, fixtureEmail,
                 Instant.now(), passwordEncoder.encode(PASSWORD)));
+        return member;
+    }
+
+    @Test
+    void 구글_계정은_다시_로그인한_구글_회원번호가_같으면_지운다() throws Exception {
+        String googleId = randomSuffix();
+        Member member = googleMember(googleId);
+        given(googleIdTokenVerifier.verify("fresh-id-token")).willReturn(new GoogleUserInfo(googleId, "닉네임"));
+        commitFixtures();
+
+        mockMvc.perform(withdraw(member, "{\"googleIdToken\":\"fresh-id-token\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(count("select count(*) from member where id = ?", member.getId())).isZero();
+        assertThat(count("select count(*) from social_account where member_id = ?", member.getId())).isZero();
+        verify(kakaoUnlinkClient, never()).unlink(anyString());
+    }
+
+    @Test
+    void 구글_계정은_다른_구글_계정이거나_토큰이_틀리거나_없으면_400이다() throws Exception {
+        Member member = googleMember(randomSuffix());
+        given(googleIdTokenVerifier.verify("someone-else")).willReturn(new GoogleUserInfo("other-id", "닉네임"));
+        given(googleIdTokenVerifier.verify("expired")).willThrow(new InvalidGoogleTokenException());
+        given(googleIdTokenVerifier.verify("api-error")).willThrow(new GoogleApiException());
+        commitFixtures();
+
+        mockMvc.perform(withdraw(member, "{\"googleIdToken\":\"someone-else\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_REAUTH_FAILED"));
+        mockMvc.perform(withdraw(member, "{\"googleIdToken\":\"expired\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(withdraw(member, "{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(withdraw(member, "{\"googleIdToken\":\"api-error\"}"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("GOOGLE_API_ERROR"));
+
+        assertThat(count("select count(*) from member where id = ?", member.getId())).isOne();
+    }
+
+    @Test
+    void 카카오_계정은_구글_토큰으로_지울_수_없다() throws Exception {
+        String kakaoId = randomSuffix();
+        Member member = kakaoMember(kakaoId);
+        given(googleIdTokenVerifier.verify("id-token")).willReturn(new GoogleUserInfo(kakaoId, "닉네임"));
+        commitFixtures();
+
+        mockMvc.perform(withdraw(member, "{\"googleIdToken\":\"id-token\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_REAUTH_FAILED"));
+
+        assertThat(count("select count(*) from member where id = ?", member.getId())).isOne();
+    }
+
+    private Member googleMember(String googleId) {
+        Member member = createMember("토글러");
+        socialAccountRepository.save(SocialAccount.connect(member, SocialProvider.GOOGLE, googleId));
         return member;
     }
 
