@@ -103,7 +103,7 @@ class ImageAnalysisFurnitureIntegrationTest {
         requestAnalysis(boxId)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_UNSUPPORTED"))
-                .andExpect(jsonPath("$.message").value("박스는 AI 분석을 하지 않습니다."));
+                .andExpect(jsonPath("$.message").value("이 가구는 AI 분석을 하지 않습니다."));
     }
 
     @Test

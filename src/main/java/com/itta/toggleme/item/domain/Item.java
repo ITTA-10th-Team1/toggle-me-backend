@@ -41,8 +41,17 @@ public class Item extends BaseTimeEntity {
     @Column(name = "recorded_on", nullable = false)
     private LocalDate recordedOn;
 
-    @Column(name = "image_key", nullable = false, unique = true, length = 500)
+    @Column(name = "image_key", unique = true, length = 500)
     private String imageKey;
+
+    @Column(name = "link_url", length = 500)
+    private String linkUrl;
+
+    @Column(name = "link_title", length = 200)
+    private String linkTitle;
+
+    @Column(name = "link_thumbnail_url", length = 500)
+    private String linkThumbnailUrl;
 
     @Column(length = 200)
     private String memo;
@@ -87,6 +96,22 @@ public class Item extends BaseTimeEntity {
             ItemVisibility visibility
     ) {
         return new Item(member, furnitureType, recordedOn, imageKey, memo, visibility);
+    }
+
+    public static Item recordLink(
+            Member member,
+            FurnitureType furnitureType,
+            LocalDate recordedOn,
+            YouTubeLink link,
+            String title,
+            String memo,
+            ItemVisibility visibility
+    ) {
+        Item item = new Item(member, furnitureType, recordedOn, null, memo, visibility);
+        item.linkUrl = link.url();
+        item.linkTitle = title;
+        item.linkThumbnailUrl = link.thumbnailUrl();
+        return item;
     }
 
     public void hide(ItemHiddenReason reason) {

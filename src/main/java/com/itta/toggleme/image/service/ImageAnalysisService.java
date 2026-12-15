@@ -13,6 +13,7 @@ import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
@@ -56,6 +57,9 @@ public class ImageAnalysisService {
         FurnitureType furnitureType = furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId)
                 .orElse(null);
         if (furnitureType != null && FurnitureType.BOX_CODE.equals(furnitureType.getCode())) {
+            throw new ImageAnalysisUnsupportedException();
+        }
+        if (furnitureType != null && furnitureType.getStatus() == CatalogStatus.INACTIVE) {
             throw new ImageAnalysisUnsupportedException();
         }
         if (!imageService.isUploadedBy(memberId, imageKey)) {

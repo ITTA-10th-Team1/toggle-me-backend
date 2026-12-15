@@ -45,7 +45,7 @@ public record ImageAnalysisResult(
     }
 
     // 모델 출력이 프롬프트 제한을 넘길 때가 있어 화면 규칙(최대 3개)에 맞춰 정리한다
-    private static List<String> normalizeTags(List<String> tags) {
+    public static List<String> normalizeTags(List<String> tags) {
         return tags == null ? List.of() : tags.stream()
                 .filter(Objects::nonNull)
                 .map(String::strip)
