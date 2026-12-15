@@ -6,11 +6,13 @@ import com.itta.toggleme.auth.dto.LocalLoginRequest;
 import com.itta.toggleme.auth.dto.LocalSignUpRequest;
 import com.itta.toggleme.auth.dto.LoginIdAvailabilityRequest;
 import com.itta.toggleme.auth.dto.LoginIdAvailabilityResponse;
+import com.itta.toggleme.auth.dto.LoginIdReminderRequest;
 import com.itta.toggleme.auth.dto.LoginResponse;
 import com.itta.toggleme.auth.dto.RefreshTokenRequest;
 import com.itta.toggleme.auth.dto.TokenResponse;
 import com.itta.toggleme.auth.service.AuthService;
 import com.itta.toggleme.auth.service.LocalAuthService;
+import com.itta.toggleme.auth.service.LoginIdReminderService;
 import com.itta.toggleme.auth.service.TokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +38,7 @@ public class AuthController {
     private final AuthService authService;
     private final LocalAuthService localAuthService;
     private final TokenService tokenService;
+    private final LoginIdReminderService loginIdReminderService;
 
     @Operation(summary = "카카오 로그인·회원가입 (첫 로그인이면 자동 가입)")
     @PostMapping("/oauth/kakao")
@@ -64,6 +67,13 @@ public class AuthController {
             @Valid @ModelAttribute LoginIdAvailabilityRequest request) {
         return ResponseEntity.ok(new LoginIdAvailabilityResponse(
                 localAuthService.isLoginIdAvailable(request.loginId())));
+    }
+
+    @Operation(summary = "아이디 찾기 (가입된 자체 계정 이메일이면 아이디를 메일로 발송, 아니어도 204로 같은 응답)")
+    @PostMapping("/login-id-reminder")
+    public ResponseEntity<Void> sendLoginId(@Valid @RequestBody LoginIdReminderRequest request) {
+        loginIdReminderService.sendLoginId(request.email());
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "자체 로그인 (아이디·비밀번호)")

@@ -48,6 +48,17 @@ class SmtpEmailSenderTest {
     }
 
     @Test
+    void 아이디_안내_메일은_아이디를_담아_보낸다() {
+        sender.sendLoginId("user@example.com", "toggle01");
+
+        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+        assertThat(captor.getValue().getSubject()).contains("아이디 안내");
+        assertThat(captor.getValue().getText()).contains("toggle01");
+        assertThat(captor.getValue().getTo()).containsExactly("user@example.com");
+    }
+
+    @Test
     void 발송에_실패하면_발송_실패_예외로_바꾸고_코드와_주소를_로그에_남기지_않는다() {
         Logger logger = (Logger) LoggerFactory.getLogger(SmtpEmailSender.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

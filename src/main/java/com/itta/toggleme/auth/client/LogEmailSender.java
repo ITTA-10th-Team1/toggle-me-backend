@@ -28,4 +28,9 @@ public class LogEmailSender implements EmailSender {
     public void sendPasswordResetCode(String to, String code) {
         log.info("[개발용] 비밀번호 재설정 코드 to={} code={}", to, code);
     }
+
+    @Override
+    public void sendLoginId(String to, String loginId) {
+        log.info("[개발용] 아이디 안내 to={} loginId={}", to, loginId);
+    }
 }
