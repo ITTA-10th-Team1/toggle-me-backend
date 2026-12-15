@@ -24,6 +24,7 @@ import jakarta.persistence.EntityManager;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
@@ -43,6 +44,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -188,16 +191,24 @@ class ItemControllerTest {
         }
     }
 
-    @Test
-    void 냉장고는_하루_10장까지_기록할_수_있다() throws Exception {
-        Member member = saveMemberWithRoom(true);
+    @ParameterizedTest
+    @ValueSource(strings = {"fridge", "vanity"})
+    void 냉장고와_화장대는_하루_10장까지_기록할_수_있다(String code) throws Exception {
+        FurnitureType type = furnitureTypeRepository.findByCode(code).orElseThrow();
+        FurnitureVariant variant = furnitureVariantRepository
+                .findFirstByFurnitureTypeIdAndStatusOrderById(type.getId(), CatalogStatus.ACTIVE)
+                .orElseThrow();
+        Member member = memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        roomService.createDefaultRoom(member, List.of(variant.getId()), RoomVisibility.SOCIAL_ON);
+
         for (int i = 0; i < 10; i++) {
-            create(member, imageKey(member), fridgeTypeId, null)
+            create(member, imageKey(member), type.getId(), null)
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.recordedOn").value(TODAY.toString()));
         }
 
-        create(member, imageKey(member), fridgeTypeId, null)
+        create(member, imageKey(member), type.getId(), null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
     }

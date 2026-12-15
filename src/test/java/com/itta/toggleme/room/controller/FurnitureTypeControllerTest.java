@@ -1,5 +1,6 @@
 package com.itta.toggleme.room.controller;
 
+import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,7 +83,9 @@ class FurnitureTypeControllerTest {
 
         mockMvc.perform(get("/api/v1/furniture-types").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.name == '전신 거울')]").exists());
+                .andExpect(jsonPath("$[?(@.name == '전신 거울')]").exists())
+                .andExpect(jsonPath("$[*].code", hasItems("vanity", FurnitureType.TV_CODE)))
+                .andExpect(jsonPath("$[?(@.code == 'box')]").isEmpty());
     }
 
     private String uniqueCode() {
