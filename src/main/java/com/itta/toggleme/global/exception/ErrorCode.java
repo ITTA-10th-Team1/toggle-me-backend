@@ -34,6 +34,9 @@ public enum ErrorCode {
             "인증 코드를 여러 번 잘못 입력했습니다. 코드를 다시 요청해 주세요."),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "이메일 인증이 필요합니다."),
     EMAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "인증 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    // 401이면 앱이 토큰 만료로 보고 갱신을 시도하므로 400으로 돌려준다
+    CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
+    LOCAL_ACCOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "아이디로 가입한 계정만 비밀번호를 바꿀 수 있습니다."),
 
     // member
     HANDLE_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "회원 핸들 생성에 실패했습니다."),
