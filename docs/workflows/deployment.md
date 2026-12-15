@@ -38,6 +38,7 @@ main에 병합된 코드를 운영 서버(EC2)에 배포하는 절차다.
 | `KAKAO_APP_ID` | 필수 | 카카오 앱 ID |
 | `KAKAO_ADMIN_KEY` | 필수 | 회원 탈퇴 시 카카오 연결 해제에 사용한다. 서버 `.env`에 설정한 뒤 배포한다. |
 | `GEMINI_API_KEY` | 필수 | 이미지 분석용 Gemini API 키(유료 등급 프로젝트. 무료 등급은 입력 데이터가 제품 개선에 쓰일 수 있다) |
+| `KMA_SERVICE_KEY` | 선택 | 날씨 API용 기상청 단기예보 조회서비스 키(공공데이터포털). 비우면 날씨 값이 null로 내려간다 |
 | `YOUTUBE_API_KEY` | 선택 | TV 링크 미리보기의 YouTube Data API 키. 비우면 oEmbed로 제목과 채널명을 조회해 추천한다 |
 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 선택 | 냉장고 AI 추천의 음식 사진 검색(NAVER API HUB 검색 API). 비우면 추천 사진이 모두 빠진다 |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | 필수 | 인증 메일(가입·비밀번호 재설정) 발송용 Gmail SMTP 계정과 앱 비밀번호. 비어 있으면 앱이 기동하지 않는다 |
