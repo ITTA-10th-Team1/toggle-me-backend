@@ -38,12 +38,13 @@ class WeatherControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void 서비스키가_없으면_세_필드가_null인_200을_반환한다() throws Exception {
+    void 서비스키가_없으면_네_필드가_null인_200을_반환한다() throws Exception {
         mockMvc.perform(get("/api/v1/weather").with(jwt()).param("lat", "37.5665").param("lon", "126.9780"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.condition").value(nullValue()))
                 .andExpect(jsonPath("$.temperature").value(nullValue()))
-                .andExpect(jsonPath("$.observedAt").value(nullValue()));
+                .andExpect(jsonPath("$.observedAt").value(nullValue()))
+                .andExpect(jsonPath("$.sky").value(nullValue()));
     }
 
     @ParameterizedTest
