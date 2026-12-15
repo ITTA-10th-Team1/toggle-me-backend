@@ -35,7 +35,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/**", "/api/v1/auth/token/refresh",
                                 "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/email-verifications",
                                 "/api/v1/auth/email-verifications/confirm", "/api/v1/auth/password-reset",
-                                "/api/v1/auth/password-reset/codes")
+                                "/api/v1/auth/password-reset/codes", "/api/v1/auth/login-id-reminder")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/login-id-availability").permitAll()
                         // 관리자 계정이 설정된 운영에서는 DashboardSecurityConfig가 swagger를 먼저 막는다

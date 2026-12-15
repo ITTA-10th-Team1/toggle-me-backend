@@ -58,15 +58,7 @@ public class EmailVerificationService {
     @Transactional
     public void issueCode(String email, EmailVerificationPurpose purpose) {
         Instant now = Instant.now();
-        emailVerificationRepository.findFirstByEmailAndPurposeOrderByIdDesc(email, purpose)
-                .filter(latest -> latest.getCreatedAt().isAfter(now.minus(RESEND_INTERVAL)))
-                .ifPresent(latest -> {
-                    throw new EmailVerificationTooManyRequestsException();
-                });
-        if (emailVerificationRepository.countByEmailAndPurposeAndCreatedAtAfter(email, purpose,
-                now.minus(HOURLY_WINDOW)) >= MAX_REQUESTS_PER_HOUR) {
-            throw new EmailVerificationTooManyRequestsException();
-        }
+        checkSendLimit(email, purpose, now);
 
         String code = String.format("%06d", random.nextInt(1_000_000));
         emailVerificationRepository.saveAndFlush(
@@ -75,6 +67,28 @@ public class EmailVerificationService {
             emailSender.sendPasswordResetCode(email, code);
         } else {
             emailSender.sendVerificationCode(email, code);
+        }
+    }
+
+    /** 아이디 안내 메일. 코드는 없지만 발송 제한을 같은 기준으로 세려고 바로 만료되는 기록을 남긴다. */
+    @Transactional
+    public void sendLoginId(String email, String loginId) {
+        Instant now = Instant.now();
+        checkSendLimit(email, EmailVerificationPurpose.LOGIN_ID_REMINDER, now);
+        emailVerificationRepository.saveAndFlush(EmailVerification.issue(
+                email, EmailVerificationPurpose.LOGIN_ID_REMINDER, hashCode(email, newToken()), now));
+        emailSender.sendLoginId(email, loginId);
+    }
+
+    private void checkSendLimit(String email, EmailVerificationPurpose purpose, Instant now) {
+        emailVerificationRepository.findFirstByEmailAndPurposeOrderByIdDesc(email, purpose)
+                .filter(latest -> latest.getCreatedAt().isAfter(now.minus(RESEND_INTERVAL)))
+                .ifPresent(latest -> {
+                    throw new EmailVerificationTooManyRequestsException();
+                });
+        if (emailVerificationRepository.countByEmailAndPurposeAndCreatedAtAfter(email, purpose,
+                now.minus(HOURLY_WINDOW)) >= MAX_REQUESTS_PER_HOUR) {
+            throw new EmailVerificationTooManyRequestsException();
         }
     }
 
