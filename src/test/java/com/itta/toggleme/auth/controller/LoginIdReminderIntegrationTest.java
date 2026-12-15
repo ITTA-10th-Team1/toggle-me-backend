@@ -1,5 +1,6 @@
 package com.itta.toggleme.auth.controller;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -12,8 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.itta.toggleme.auth.VerifiedEmailTokens;
 import com.itta.toggleme.auth.client.EmailSender;
+import com.itta.toggleme.auth.domain.EmailVerificationPurpose;
 import com.itta.toggleme.auth.exception.EmailSendFailedException;
 import com.itta.toggleme.auth.repository.EmailVerificationRepository;
+import com.itta.toggleme.auth.service.EmailVerificationService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +46,9 @@ class LoginIdReminderIntegrationTest {
 
     @Autowired
     private EmailVerificationRepository emailVerificationRepository;
+
+    @Autowired
+    private EmailVerificationService emailVerificationService;
 
     @MockitoBean
     private EmailSender emailSender;
@@ -117,6 +123,17 @@ class LoginIdReminderIntegrationTest {
 
         request(email).andExpect(status().isBadGateway());
         request(email).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void 코드를_보내지_않는_용도로_코드_발송을_요청하면_어떤_메일도_보내지_않는다() {
+        String email = newEmail();
+
+        assertThatThrownBy(() -> emailVerificationService.issueCode(email, EmailVerificationPurpose.LOGIN_ID_REMINDER))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verify(emailSender, never()).sendVerificationCode(eq(email), anyString());
+        verify(emailSender, never()).sendPasswordResetCode(eq(email), anyString());
     }
 
     @Test

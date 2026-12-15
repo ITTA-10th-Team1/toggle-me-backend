@@ -57,16 +57,20 @@ public class EmailVerificationService {
     /** 이미 정규화된 이메일에 코드를 만들어 보낸다. 재요청 간격과 시간당 횟수는 용도별로 센다. */
     @Transactional
     public void issueCode(String email, EmailVerificationPurpose purpose) {
+        // 코드를 보내지 않는 용도가 들어오면 다른 용도의 메일이 나가지 않게 저장 전에 거절한다
+        if (purpose == EmailVerificationPurpose.LOGIN_ID_REMINDER) {
+            throw new IllegalArgumentException("코드를 보내지 않는 용도입니다: " + purpose);
+        }
         Instant now = Instant.now();
         checkSendLimit(email, purpose, now);
 
         String code = String.format("%06d", random.nextInt(1_000_000));
         emailVerificationRepository.saveAndFlush(
                 EmailVerification.issue(email, purpose, hashCode(email, code), now.plus(CODE_TTL)));
-        if (purpose == EmailVerificationPurpose.PASSWORD_RESET) {
-            emailSender.sendPasswordResetCode(email, code);
-        } else {
-            emailSender.sendVerificationCode(email, code);
+        switch (purpose) {
+            case SIGNUP -> emailSender.sendVerificationCode(email, code);
+            case PASSWORD_RESET -> emailSender.sendPasswordResetCode(email, code);
+            case LOGIN_ID_REMINDER -> throw new IllegalStateException("도달할 수 없는 용도입니다: " + purpose);
         }
     }
 
