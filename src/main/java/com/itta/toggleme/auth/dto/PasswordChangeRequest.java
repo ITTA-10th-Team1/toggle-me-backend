@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 
 public record PasswordChangeRequest(
         @NotBlank(message = "현재 비밀번호는 필수입니다.")
-        @Size(max = 100, message = "현재 비밀번호가 올바르지 않습니다.")
+        @MaxBytes(value = 72, message = "현재 비밀번호가 올바르지 않습니다.")
         String currentPassword,
 
         @NotBlank(message = "새 비밀번호는 필수입니다.")

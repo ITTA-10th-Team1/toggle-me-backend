@@ -28,12 +28,16 @@ public class PasswordChangeService {
     public TokenResponse change(Long memberId, String currentPassword, String newPassword) {
         // 탈퇴와 같은 순서(회원 → 자체 계정)로 잠가 교착이 생기지 않게 한다
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        // 정지 회원은 자체 계정 잠금과 BCrypt 비교를 하기 전에 거절한다
+        member.requireNotSuspended();
         LocalAccount account = localAccountRepository.findByMemberIdForUpdate(memberId)
                 .orElseThrow(LocalAccountRequiredException::new);
         if (!passwordEncoder.matches(currentPassword, account.getPasswordHash())) {
             throw new CurrentPasswordMismatchException();
         }
 
+        // 순서 유지: revokeAll의 벌크 쿼리가 변경 내용을 먼저 반영(flush)하고 영속성 컨텍스트를 비운다.
+        // revokeAll을 비밀번호 변경보다 먼저 호출하면 변경이 유실될 수 있다
         account.changePasswordHash(passwordEncoder.encode(newPassword));
         tokenService.revokeAll(memberId);
         return tokenService.issue(member);

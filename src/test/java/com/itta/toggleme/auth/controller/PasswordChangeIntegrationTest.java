@@ -11,6 +11,7 @@ import com.itta.toggleme.auth.service.TokenService;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.service.MemberService;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,12 @@ class PasswordChangeIntegrationTest {
 
     @Autowired
     private EmailVerificationRepository emailVerificationRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private MemberService memberService;
@@ -94,6 +102,20 @@ class PasswordChangeIntegrationTest {
     }
 
     @Test
+    void 정지_회원은_비밀번호를_확인하기_전에_403이고_바뀌지_않는다() throws Exception {
+        Tokens account = signUp();
+        setStatus(account.loginId(), "SUSPENDED");
+
+        // 현재 비밀번호가 틀려도 정지 확인이 먼저라서 403이다(잠금·BCrypt 비교 전에 거절)
+        change(account.access(), "wrong-password1", NEW_PASSWORD)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEMBER_SUSPENDED"));
+
+        setStatus(account.loginId(), "ACTIVE");
+        login(account.loginId(), OLD_PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
     void 새_비밀번호가_8자보다_짧으면_400이다() throws Exception {
         Tokens account = signUp();
 
@@ -106,6 +128,14 @@ class PasswordChangeIntegrationTest {
     void 로그인하지_않으면_401이다() throws Exception {
         mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(json(OLD_PASSWORD, NEW_PASSWORD)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /** 테스트가 하나의 트랜잭션이라 SQL로 바꾼 값을 JPA가 보도록 캐시를 비운다. */
+    private void setStatus(String loginId, String status) {
+        entityManager.flush();
+        jdbcTemplate.update("update member set status = ? where id = "
+                + "(select member_id from local_account where login_id = ?)", status, loginId);
+        entityManager.clear();
     }
 
     private Tokens signUp() throws Exception {
