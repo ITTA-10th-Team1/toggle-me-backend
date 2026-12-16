@@ -1,5 +1,6 @@
 package com.itta.toggleme.auth.controller;
 
+import com.itta.toggleme.auth.dto.GoogleLoginRequest;
 import com.itta.toggleme.auth.dto.KakaoCodeLoginRequest;
 import com.itta.toggleme.auth.dto.KakaoLoginRequest;
 import com.itta.toggleme.auth.dto.LocalLoginRequest;
@@ -52,6 +53,12 @@ public class AuthController {
     @PostMapping("/oauth/kakao/code")
     public ResponseEntity<LoginResponse> loginWithKakaoCode(@Valid @RequestBody KakaoCodeLoginRequest request) {
         return ResponseEntity.ok(authService.loginWithKakaoCode(request.code(), request.redirectUri()));
+    }
+
+    @Operation(summary = "구글 로그인·회원가입 (구글에서 받은 ID 토큰, 첫 로그인이면 자동 가입)")
+    @PostMapping("/oauth/google")
+    public ResponseEntity<LoginResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(authService.loginWithGoogle(request.idToken()));
     }
 
     @Operation(summary = "비회원(게스트)으로 시작 (계정 없는 임시 회원, 로그인한 뒤 계정을 연결하면 기록이 이어진다)")

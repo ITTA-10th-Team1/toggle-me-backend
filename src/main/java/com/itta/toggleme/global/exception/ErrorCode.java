@@ -22,6 +22,8 @@ public enum ErrorCode {
     // auth
     INVALID_KAKAO_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 카카오 토큰입니다."),
     KAKAO_API_ERROR(HttpStatus.BAD_GATEWAY, "카카오 서버와 통신 중 오류가 발생했습니다."),
+    INVALID_GOOGLE_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 구글 토큰입니다."),
+    GOOGLE_API_ERROR(HttpStatus.BAD_GATEWAY, "구글 서버와 통신 중 오류가 발생했습니다."),
     GUEST_ONLY(HttpStatus.CONFLICT, "게스트 계정만 전환할 수 있습니다."),
     SOCIAL_ACCOUNT_ALREADY_LINKED(HttpStatus.CONFLICT, "이미 다른 회원이 사용 중인 계정입니다. 해당 계정으로 로그인해 주세요."),
     GUEST_SIGNUP_TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요."),

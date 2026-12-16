@@ -1,8 +1,10 @@
 package com.itta.toggleme.member.service;
 
+import com.itta.toggleme.auth.client.GoogleIdTokenVerifier;
 import com.itta.toggleme.auth.client.KakaoClient;
 import com.itta.toggleme.auth.client.KakaoOAuthClient;
 import com.itta.toggleme.auth.client.KakaoUnlinkClient;
+import com.itta.toggleme.auth.exception.InvalidGoogleTokenException;
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
 import com.itta.toggleme.auth.repository.EmailVerificationRepository;
 import com.itta.toggleme.auth.repository.RefreshTokenRepository;
@@ -64,6 +66,7 @@ public class MemberWithdrawalService {
     private final KakaoClient kakaoClient;
     private final KakaoOAuthClient kakaoOAuthClient;
     private final KakaoUnlinkClient kakaoUnlinkClient;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final ImageService imageService;
     private final PlatformTransactionManager transactionManager;
 
@@ -140,7 +143,7 @@ public class MemberWithdrawalService {
         return new WithdrawalAccounts(guest, local, social);
     }
 
-    // 게스트는 증명할 계정이 없어 토큰만으로 지울 수 있다. 아이디·비밀번호 계정이 있으면 비밀번호로, 없으면 카카오 재로그인으로 확인한다.
+    // 게스트는 증명할 계정이 없어 토큰만으로 지울 수 있다. 아이디·비밀번호 계정이 있으면 비밀번호로, 없으면 구글 또는 카카오 재로그인으로 확인한다.
     // 확인 뒤 삭제 전에 게스트가 계정을 연결하면 deleteMember의 스냅숏 비교에서 걸린다
     private void verifyIdentity(WithdrawalAccounts accounts, MemberDeleteRequest request) {
         if (accounts.guest()) {
@@ -153,10 +156,28 @@ public class MemberWithdrawalService {
             }
             return;
         }
+        if (request != null && StringUtils.hasText(request.googleIdToken())) {
+            String googleUserId = reauthenticatedGoogleUserId(request.googleIdToken());
+            boolean ownsGoogleAccount = accounts.social().stream().anyMatch(account ->
+                    account.provider() == SocialProvider.GOOGLE && account.providerUserId().equals(googleUserId));
+            if (!ownsGoogleAccount) {
+                throw new WithdrawalReauthFailedException();
+            }
+            return;
+        }
         String kakaoUserId = reauthenticatedKakaoUserId(request);
         boolean ownsAccount = accounts.social().stream().anyMatch(account ->
                 account.provider() == SocialProvider.KAKAO && account.providerUserId().equals(kakaoUserId));
         if (!ownsAccount) {
+            throw new WithdrawalReauthFailedException();
+        }
+    }
+
+    // 구글 공개키 조회 실패는 502(GOOGLE_API_ERROR) 그대로, 토큰이 틀렸으면 400으로 바꾼다
+    private String reauthenticatedGoogleUserId(String idToken) {
+        try {
+            return googleIdTokenVerifier.verify(idToken).googleId();
+        } catch (InvalidGoogleTokenException e) {
             throw new WithdrawalReauthFailedException();
         }
     }
