@@ -19,6 +19,7 @@ public class AuthService {
     private final KakaoOAuthClient kakaoOAuthClient;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final SocialLoginService socialLoginService;
+    private final GuestService guestService;
 
     public LoginResponse loginWithKakao(String kakaoAccessToken) {
         KakaoUserInfo kakaoUser = kakaoClient.getUserInfo(kakaoAccessToken);
@@ -34,5 +35,11 @@ public class AuthService {
     public LoginResponse loginWithGoogle(String idToken) {
         GoogleUserInfo googleUser = googleIdTokenVerifier.verify(idToken);
         return socialLoginService.login(SocialProvider.GOOGLE, googleUser.googleId(), googleUser.nickname());
+    }
+
+    // 게스트가 카카오 계정을 연결한다. 카카오 확인(외부 호출)은 트랜잭션 밖에서 한다
+    public LoginResponse convertGuestToKakao(Long memberId, String kakaoAccessToken) {
+        KakaoUserInfo kakaoUser = kakaoClient.getUserInfo(kakaoAccessToken);
+        return guestService.linkSocial(memberId, SocialProvider.KAKAO, kakaoUser.kakaoId());
     }
 }

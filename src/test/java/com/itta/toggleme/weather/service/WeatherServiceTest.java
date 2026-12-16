@@ -14,6 +14,11 @@ import com.itta.toggleme.weather.dto.WeatherResponse.Sky;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -135,5 +140,83 @@ class WeatherServiceTest {
                 .isEqualTo(new WeatherResponse(Condition.RAIN, 3.2, baseTime, Sky.CLOUDY));
         verify(client, times(2)).getObservation(60, 127, baseTime);
         verify(client, times(2)).getSkyForecast(60, 127, forecastTime);
+    }
+
+    @Test
+    void 한_격자의_외부_호출이_느려도_다른_격자_조회는_기다리지_않는다() throws Exception {
+        Clock clock = mock(Clock.class);
+        KmaWeatherClient client = mock(KmaWeatherClient.class);
+        WeatherService service = new WeatherService(client, clock);
+        Instant now = Instant.parse("2026-12-13T05:45:00Z");
+        OffsetDateTime baseTime = OffsetDateTime.parse("2026-12-13T14:00:00+09:00");
+        OffsetDateTime forecastTime = baseTime.plusMinutes(30);
+        WeatherService.Grid slowGrid = WeatherService.toGrid(37.5665, 126.9780);
+        WeatherService.Grid fastGrid = WeatherService.toGrid(36.15, 127.0);
+        // 같은 해시 버킷에 놓여도 잠금 경합으로 대기하지 않는지 확인한다.
+        assertThat(slowGrid).isNotEqualTo(fastGrid);
+        assertThat(slowGrid.hashCode()).isEqualTo(fastGrid.hashCode());
+
+        CountDownLatch slowCallStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlowCall = new CountDownLatch(1);
+        WeatherResponse slowObservation = new WeatherResponse(Condition.CLEAR, 3.2, baseTime, null);
+        WeatherResponse fastObservation = new WeatherResponse(Condition.RAIN, 5.5, baseTime, null);
+        when(clock.instant()).thenReturn(now);
+        when(client.getObservation(slowGrid.nx(), slowGrid.ny(), baseTime)).thenAnswer(invocation -> {
+            slowCallStarted.countDown();
+            assertThat(releaseSlowCall.await(5, TimeUnit.SECONDS)).isTrue();
+            return slowObservation;
+        });
+        when(client.getSkyForecast(slowGrid.nx(), slowGrid.ny(), forecastTime)).thenReturn(Sky.CLEAR);
+        when(client.getObservation(fastGrid.nx(), fastGrid.ny(), baseTime)).thenReturn(fastObservation);
+        when(client.getSkyForecast(fastGrid.nx(), fastGrid.ny(), forecastTime)).thenReturn(Sky.CLOUDY);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<WeatherResponse> slowResult = executor.submit(() -> service.getWeather(37.5665, 126.9780));
+            assertThat(slowCallStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            try {
+                Future<WeatherResponse> fastResult = executor.submit(() -> service.getWeather(36.15, 127.0));
+                assertThat(fastResult.get(2, TimeUnit.SECONDS))
+                        .isEqualTo(new WeatherResponse(Condition.RAIN, 5.5, baseTime, Sky.CLOUDY));
+                assertThat(slowResult.isDone()).isFalse();
+            } finally {
+                releaseSlowCall.countDown();
+            }
+            assertThat(slowResult.get(5, TimeUnit.SECONDS))
+                    .isEqualTo(new WeatherResponse(Condition.CLEAR, 3.2, baseTime, Sky.CLEAR));
+        }
+    }
+
+    @Test
+    void 만료된_캐시를_다시_조회하면_새_응답으로_갱신해_재사용한다() {
+        Clock clock = mock(Clock.class);
+        KmaWeatherClient client = mock(KmaWeatherClient.class);
+        WeatherService service = new WeatherService(client, clock);
+        OffsetDateTime start = OffsetDateTime.parse("2026-12-13T14:30:00+09:00");
+        OffsetDateTime earlierObservationTime = start.minusMinutes(90);
+        OffsetDateTime laterObservationTime = start.minusMinutes(30);
+        OffsetDateTime earlierForecastTime = start.minusHours(1);
+        WeatherResponse earlier = new WeatherResponse(Condition.CLEAR, 3.2, earlierObservationTime, null);
+        WeatherResponse later = new WeatherResponse(Condition.RAIN, 2.0, laterObservationTime, null);
+        when(client.getObservation(60, 127, earlierObservationTime)).thenReturn(earlier);
+        when(client.getObservation(60, 127, laterObservationTime)).thenReturn(later);
+        when(client.getSkyForecast(60, 127, earlierForecastTime)).thenReturn(Sky.CLEAR);
+        when(client.getSkyForecast(60, 127, start)).thenReturn(Sky.CLOUDY);
+
+        when(clock.instant()).thenReturn(start.toInstant());
+        assertThat(service.getWeather(37.5665, 126.9780))
+                .isEqualTo(new WeatherResponse(Condition.CLEAR, 3.2, earlierObservationTime, Sky.CLEAR));
+
+        when(clock.instant()).thenReturn(start.plusMinutes(31).toInstant());
+        WeatherResponse refreshed = service.getWeather(37.5665, 126.9780);
+        assertThat(refreshed).isEqualTo(new WeatherResponse(Condition.RAIN, 2.0, laterObservationTime, Sky.CLOUDY));
+
+        when(clock.instant()).thenReturn(start.plusMinutes(40).toInstant());
+        assertThat(service.getWeather(37.5665, 126.9780)).isEqualTo(refreshed);
+
+        verify(client).getObservation(60, 127, earlierObservationTime);
+        verify(client).getSkyForecast(60, 127, earlierForecastTime);
+        verify(client).getObservation(60, 127, laterObservationTime);
+        verify(client).getSkyForecast(60, 127, start);
+        verifyNoMoreInteractions(client);
     }
 }

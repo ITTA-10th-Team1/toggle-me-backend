@@ -9,7 +9,8 @@ public record LoginResponse(
         String tokenType,
         long expiresIn,
         boolean onboardingRequired,
-        OnboardingStep onboardingStep
+        OnboardingStep onboardingStep,
+        boolean guest
 ) {
 
     public static LoginResponse of(TokenResponse token, Member member) {
@@ -20,7 +21,8 @@ public record LoginResponse(
                 token.tokenType(),
                 token.expiresIn(),
                 step != OnboardingStep.DONE,
-                step
+                step,
+                member.isGuest()
         );
     }
 }

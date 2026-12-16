@@ -9,7 +9,8 @@ public record MemberResponse(
         String nickname,
         boolean profileCompleted,
         OnboardingStep onboardingStep,
-        boolean tutorialCompleted
+        boolean tutorialCompleted,
+        boolean guest
 ) {
     public static MemberResponse from(Member member) {
         return new MemberResponse(
@@ -18,7 +19,8 @@ public record MemberResponse(
                 member.getNickname(),
                 member.isProfileCompleted(),
                 member.getOnboardingStep(),
-                member.isTutorialCompleted()
+                member.isTutorialCompleted(),
+                member.isGuest()
         );
     }
 }

@@ -62,6 +62,11 @@ management:
         # prometheus는 Grafana Cloud가 가져간다. 지표 수집 전용 계정이나 관리자 계정(HTTP Basic)으로 막는다(DashboardSecurityConfig)
         include: health, prometheus
 
+auth:
+  guest:
+    # 한 시간에 새로 만들 수 있는 게스트 수(서버 전체). 게스트를 계속 만들어 이용 한도를 우회하는 것을 막는다
+    hourly-limit: ${GUEST_HOURLY_LIMIT:300}
+
 jwt:
   secret: ${JWT_SECRET}
   access-token-expiry: 30m
