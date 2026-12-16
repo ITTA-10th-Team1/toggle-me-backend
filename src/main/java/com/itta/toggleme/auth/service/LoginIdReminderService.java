@@ -5,7 +5,6 @@ import com.itta.toggleme.member.domain.MemberStatus;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 자체 계정의 아이디 찾기. 아이디는 화면에 돌려주지 않고 가입한 이메일로만 보낸다.
@@ -13,13 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class LoginIdReminderService {
 
     private final LocalAccountRepository localAccountRepository;
     private final EmailVerificationService emailVerificationService;
 
-    @Transactional
     public void sendLoginId(String rawEmail) {
         String email = LocalAccount.normalizeEmail(rawEmail);
         localAccountRepository.findWithMemberByEmail(email)
