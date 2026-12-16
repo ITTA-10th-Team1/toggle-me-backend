@@ -31,6 +31,14 @@ public record Placement(
                 .allMatch(Objects::nonNull);
     }
 
+    public Placement withPosition(double x, double y, double z) {
+        return new Placement(x, y, z, rotationX, rotationY, rotationZ, rotationW, scaleX, scaleY, scaleZ);
+    }
+
+    public Placement withRotation(double x, double y, double z, double w) {
+        return new Placement(positionX, positionY, positionZ, x, y, z, w, scaleX, scaleY, scaleZ);
+    }
+
     // 회전 없음, 크기 1
     public static Placement at(double x, double y, double z) {
         return new Placement(x, y, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0);
