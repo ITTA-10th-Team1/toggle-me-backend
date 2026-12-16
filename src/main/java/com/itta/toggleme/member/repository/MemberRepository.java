@@ -14,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
+    long countByGuestTrueAndCreatedAtAfter(Instant since);
+
     // outer join·DISTINCT·집계를 넣으면 follow-on locking으로 바뀌어 잠금 보장이 깨진다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Member m where m.id = :id")

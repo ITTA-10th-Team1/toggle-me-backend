@@ -326,6 +326,30 @@ class MemberWithdrawalIntegrationTest {
         return member;
     }
 
+    @Test
+    void 게스트는_본인_확인_없이_지울_수_있다() throws Exception {
+        Member member = createMember("게스트");
+        jdbcTemplate.update("update member set guest = true where id = ?", member.getId());
+        commitFixtures();
+
+        mockMvc.perform(delete(URL).header("Authorization", bearer(member)))
+                .andExpect(status().isNoContent());
+
+        assertThat(count("select count(*) from member where id = ?", member.getId())).isZero();
+    }
+
+    @Test
+    void 게스트가_아닌_계정이_없는_회원은_본인_확인_없이_지울_수_없다() throws Exception {
+        Member member = createMember("계정없음");
+        commitFixtures();
+
+        mockMvc.perform(delete(URL).header("Authorization", bearer(member)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_REAUTH_FAILED"));
+
+        assertThat(count("select count(*) from member where id = ?", member.getId())).isOne();
+    }
+
     private Member kakaoMember(String kakaoId) {
         Member member = createMember("토글러");
         socialAccountRepository.save(SocialAccount.connect(member, SocialProvider.KAKAO, kakaoId));
