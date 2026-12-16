@@ -43,23 +43,23 @@ public class WeatherService {
 
     public WeatherResponse getWeather(double lat, double lon) {
         Grid grid = toGrid(lat, lon);
-        // 같은 격자의 동시 요청은 한 번만 조회하고, 실패 응답도 만료 전까지 재사용한다.
-        return cache.compute(grid, (key, cached) -> {
-            Instant now = clock.instant();
-            if (cached != null && now.isBefore(cached.expiresAt())) {
-                return cached;
-            }
-            WeatherResponse observation = client.getObservation(key.nx(), key.ny(), getBaseTime(now));
-            WeatherResponse weather = observation;
-            if (observation.observedAt() != null) {
-                Sky sky = client.getSkyForecast(key.nx(), key.ny(), getForecastBaseTime(now));
-                weather = new WeatherResponse(
-                        observation.condition(), observation.temperature(), observation.observedAt(), sky
-                );
-            }
-            Duration ttl = weather.sky() == null ? FAILURE_CACHE_TTL : SUCCESS_CACHE_TTL;
-            return new CachedWeather(weather, clock.instant().plus(ttl));
-        }).weather();
+        CachedWeather cached = cache.get(grid);
+        Instant now = clock.instant();
+        if (cached != null && now.isBefore(cached.expiresAt())) {
+            return cached.weather();
+        }
+        // 잠금 밖에서 외부 API를 호출하므로 같은 격자의 동시 요청은 중복 조회될 수 있다.
+        WeatherResponse observation = client.getObservation(grid.nx(), grid.ny(), getBaseTime(now));
+        WeatherResponse weather = observation;
+        if (observation.observedAt() != null) {
+            Sky sky = client.getSkyForecast(grid.nx(), grid.ny(), getForecastBaseTime(now));
+            weather = new WeatherResponse(
+                    observation.condition(), observation.temperature(), observation.observedAt(), sky
+            );
+        }
+        Duration ttl = weather.sky() == null ? FAILURE_CACHE_TTL : SUCCESS_CACHE_TTL;
+        cache.put(grid, new CachedWeather(weather, clock.instant().plus(ttl)));
+        return weather;
     }
 
     static OffsetDateTime getBaseTime(Instant instant) {
