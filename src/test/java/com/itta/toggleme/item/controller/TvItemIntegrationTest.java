@@ -26,14 +26,7 @@ import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
-import com.itta.toggleme.room.domain.FurnitureVariant;
-import com.itta.toggleme.room.domain.Placement;
-import com.itta.toggleme.room.domain.RoomFloor;
-import com.itta.toggleme.room.domain.RoomFurniture;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
-import com.itta.toggleme.room.repository.FurnitureVariantRepository;
-import com.itta.toggleme.room.repository.RoomFloorRepository;
-import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import com.itta.toggleme.room.service.RoomService;
 import com.jayway.jsonpath.JsonPath;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -90,15 +83,6 @@ class TvItemIntegrationTest {
     private FurnitureTypeRepository furnitureTypeRepository;
 
     @Autowired
-    private FurnitureVariantRepository furnitureVariantRepository;
-
-    @Autowired
-    private RoomFloorRepository roomFloorRepository;
-
-    @Autowired
-    private RoomFurnitureRepository roomFurnitureRepository;
-
-    @Autowired
     private RoomService roomService;
 
     @Autowired
@@ -131,16 +115,8 @@ class TvItemIntegrationTest {
         member = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
         bearer = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
-        Long roomId = roomService.createRoomWithAllFurniture(member);
-        RoomFloor floor = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getFirst();
-        FurnitureType tv = furnitureTypeRepository.findByCode(FurnitureType.TV_CODE).orElseThrow();
-        tvId = tv.getId();
-        assertThat(tv.getStatus()).isEqualTo(CatalogStatus.INACTIVE);
-        assertThat(tv.getPlacement()).isNull();
-
-        FurnitureVariant variant = furnitureVariantRepository.save(
-                FurnitureVariant.create(tv, "테스트 TV", "room/tv/test.glb", 1, 1));
-        roomFurnitureRepository.save(RoomFurniture.place(floor, variant, Placement.at(1, 0, 0), 99));
+        roomService.createRoomWithAllFurniture(member);
+        tvId = furnitureTypeRepository.findByCode(FurnitureType.TV_CODE).orElseThrow().getId();
     }
 
     @Test
@@ -266,6 +242,8 @@ class TvItemIntegrationTest {
 
     @Test
     void 비활성_TV로_사진_분석을_요청하면_400이고_AI를_부르지_않는다() throws Exception {
+        deactivateTv();
+
         mockMvc.perform(post("/api/v1/images/analysis")
                         .header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -278,8 +256,6 @@ class TvItemIntegrationTest {
 
     @Test
     void 활성_TV를_선택한_사진_분석은_TV_지침을_사용한다() throws Exception {
-        activateTv();
-
         analyzePhoto(tvId, """
                 {"tags":["#드라마"],"searchQueries":["버릴 검색어"]}
                 """)
@@ -295,6 +271,8 @@ class TvItemIntegrationTest {
 
     @Test
     void 자동_분석은_비활성_TV를_지침과_후보에서_뺀다() throws Exception {
+        deactivateTv();
+
         analyzePhoto(null, """
                 {"candidates":[{"furniture":"tv","tags":["드라마"],"searchQueries":[]}]}
                 """)
@@ -305,23 +283,27 @@ class TvItemIntegrationTest {
 
     @Test
     void 자동_분석은_활성_TV를_후보로_저장하고_가구_ID를_채운다() throws Exception {
-        activateTv();
-
         analyzePhoto(null, """
-                {"candidates":[{"furniture":"tv","tags":["드라마"],"searchQueries":["버릴 검색어"]}]}
+                {"candidates":[
+                  {"furniture":"tv","tags":["드라마"],"searchQueries":["버릴 검색어"]},
+                  {"furniture":"vanity","tags":["화장품"],"searchQueries":[]}
+                ]}
                 """)
+                .andExpect(jsonPath("$.result.candidates.length()").value(1))
                 .andExpect(jsonPath("$.result.candidates[0].furnitureCode").value("tv"))
                 .andExpect(jsonPath("$.result.candidates[0].furnitureTypeId").value(tvId))
                 .andExpect(jsonPath("$.result.candidates[0].tags[0]").value("#드라마"))
                 .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
 
-        assertThat(photoAnalysisPrompt()).contains("- tv: TV에 기록하는 영상 콘텐츠 사진이다");
+        assertThat(photoAnalysisPrompt())
+                .contains("- tv: TV에 기록하는 영상 콘텐츠 사진이다")
+                .doesNotContain("- vanity:");
     }
 
-    // 디자인 좌표가 오면 마이그레이션으로 켤 상태를 테스트 안에서만 만든다(테스트 트랜잭션이 롤백한다)
-    private void activateTv() {
+    // 비활성 상태의 동작을 검증할 때만 TV를 끈다. 테스트 트랜잭션이 롤백한다.
+    private void deactivateTv() {
         FurnitureType tv = furnitureTypeRepository.findById(tvId).orElseThrow();
-        ReflectionTestUtils.setField(tv, "status", CatalogStatus.ACTIVE);
+        ReflectionTestUtils.setField(tv, "status", CatalogStatus.INACTIVE);
         furnitureTypeRepository.saveAndFlush(tv);
     }
 

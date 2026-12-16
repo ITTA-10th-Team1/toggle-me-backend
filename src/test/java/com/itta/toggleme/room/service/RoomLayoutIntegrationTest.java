@@ -1,0 +1,176 @@
+package com.itta.toggleme.room.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.room.domain.CatalogStatus;
+import com.itta.toggleme.room.domain.FurnitureType;
+import com.itta.toggleme.room.domain.FurnitureVariant;
+import com.itta.toggleme.room.domain.Placement;
+import com.itta.toggleme.room.domain.RoomFloor;
+import com.itta.toggleme.room.domain.RoomFurniture;
+import com.itta.toggleme.room.domain.RoomVisibility;
+import com.itta.toggleme.room.repository.FurnitureTypeRepository;
+import com.itta.toggleme.room.repository.FurnitureVariantRepository;
+import com.itta.toggleme.room.repository.RoomFloorRepository;
+import com.itta.toggleme.room.repository.RoomFurnitureRepository;
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+class RoomLayoutIntegrationTest {
+
+    private static final Placement VANITY_PLACEMENT =
+            Placement.at(-1.5911041498184204, 0.3847663998603821, -1.1140766143798828);
+    private static final Placement TV_PLACEMENT =
+            Placement.at(1.075451135635376, 0.4235686659812927, -1.5384706258773804);
+    private static final Placement OLD_MIRROR_PLACEMENT = new Placement(
+            -1.3948961734771728, 0.38799723982810974, 1.667795181274414,
+            0.5865176320075989, 0.39496466517448425, -0.5865176320075989, 0.39496463537216187,
+            1.0, 1.0, 1.0);
+    private static final Placement NEW_MIRROR_PLACEMENT = new Placement(
+            -1.8110523223876953, 0.37093812227249146, 1.90090811252594,
+            0.5865176916122437, 0.39496469497680664, -0.5865176320075989, 0.39496466517448425,
+            0.7823610901832581, 0.7823609709739685, 0.7823609709739685);
+
+    @Autowired
+    private RoomService roomService;
+
+    @Autowired
+    private MemberRepository memberRepository;
+
+    @Autowired
+    private RoomFloorRepository roomFloorRepository;
+
+    @Autowired
+    private RoomFurnitureRepository roomFurnitureRepository;
+
+    @Autowired
+    private FurnitureTypeRepository furnitureTypeRepository;
+
+    @Autowired
+    private FurnitureVariantRepository furnitureVariantRepository;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Test
+    void 온보딩_방에_화장대와_TV를_새_배치로_놓는다() {
+        Long roomId = roomService.createRoomWithAllFurniture(saveMember());
+        Long floorId = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getFirst().getId();
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(roomFurnitureRepository.findAllByFloorId(floorId))
+                .filteredOn(furniture -> List.of("vanity", FurnitureType.TV_CODE)
+                        .contains(furniture.getVariant().getFurnitureType().getCode()))
+                .extracting(furniture -> furniture.getVariant().getFurnitureType().getCode(),
+                        furniture -> furniture.getVariant().getObjectNodeName(),
+                        RoomFurniture::getPlacement, RoomFurniture::getRenderOrder, RoomFurniture::isActive)
+                .containsExactlyInAnyOrder(
+                        tuple("vanity", "vanity", VANITY_PLACEMENT, 4, true),
+                        tuple(FurnitureType.TV_CODE, "tv", TV_PLACEMENT, 5, true));
+    }
+
+    @Test
+    void 배치_마이그레이션은_옛_기본값만_갱신하고_숨김과_변경한_좌표를_유지한다() {
+        FurnitureVariant mirror = defaultVariant("mirror");
+        RoomFurniture hiddenMirror = RoomFurniture.place(createEmptyFirstFloor(), mirror, OLD_MIRROR_PLACEMENT, 1);
+        hiddenMirror.customize(mirror, true);
+        Long hiddenMirrorId = roomFurnitureRepository.save(hiddenMirror).getId();
+        Placement movedPlacement = new Placement(
+                -2.0, OLD_MIRROR_PLACEMENT.positionY(), OLD_MIRROR_PLACEMENT.positionZ(),
+                OLD_MIRROR_PLACEMENT.rotationX(), OLD_MIRROR_PLACEMENT.rotationY(),
+                OLD_MIRROR_PLACEMENT.rotationZ(), OLD_MIRROR_PLACEMENT.rotationW(), 1.0, 1.0, 1.0);
+        Long movedMirrorId = roomFurnitureRepository.save(
+                RoomFurniture.place(createEmptyFirstFloor(), mirror, movedPlacement, 1)).getId();
+
+        runMigration();
+
+        assertThat(roomFurnitureRepository.findById(hiddenMirrorId).orElseThrow())
+                .extracting(RoomFurniture::getPlacement, RoomFurniture::getRenderOrder, RoomFurniture::isActive)
+                .containsExactly(NEW_MIRROR_PLACEMENT, 1, false);
+        assertThat(roomFurnitureRepository.findById(movedMirrorId).orElseThrow())
+                .extracting(RoomFurniture::getPlacement, RoomFurniture::getRenderOrder, RoomFurniture::isActive)
+                .containsExactly(movedPlacement, 1, true);
+    }
+
+    @Test
+    void 빈_1층에만_화장대와_TV를_채우고_다시_실행해도_기존_가구를_유지한다() {
+        RoomFloor firstFloor = createEmptyFirstFloor();
+        Long firstFloorId = firstFloor.getId();
+        Long secondFloorId = roomFloorRepository.save(RoomFloor.create(
+                firstFloor.getRoom(), firstFloor.getWallStyle(), firstFloor.getFloorStyle(), 2, "2층")).getId();
+        RoomFloor floorWithTv = createEmptyFirstFloor();
+        Long floorWithTvId = floorWithTv.getId();
+        FurnitureVariant tv = defaultVariant(FurnitureType.TV_CODE);
+        Placement customTvPlacement = Placement.at(2, 0, 0);
+        RoomFurniture hiddenTv = RoomFurniture.place(floorWithTv, tv, customTvPlacement, 9);
+        hiddenTv.customize(tv, true);
+        Long hiddenTvId = roomFurnitureRepository.save(hiddenTv).getId();
+
+        runMigration();
+
+        List<RoomFurniture> added = roomFurnitureRepository.findAllByFloorId(firstFloorId);
+        assertThat(added)
+                .extracting(furniture -> furniture.getVariant().getFurnitureType().getCode(),
+                        RoomFurniture::getPlacement, RoomFurniture::getRenderOrder, RoomFurniture::isActive)
+                .containsExactlyInAnyOrder(
+                        tuple("vanity", VANITY_PLACEMENT, 4, true),
+                        tuple(FurnitureType.TV_CODE, TV_PLACEMENT, 5, true));
+        assertThat(roomFurnitureRepository.findAllByFloorId(secondFloorId)).isEmpty();
+        assertThat(roomFurnitureRepository.findAllByFloorId(floorWithTvId))
+                .extracting(furniture -> furniture.getVariant().getFurnitureType().getCode(),
+                        RoomFurniture::getPlacement, RoomFurniture::getRenderOrder, RoomFurniture::isActive)
+                .containsExactlyInAnyOrder(
+                        tuple("vanity", VANITY_PLACEMENT, 4, true),
+                        tuple(FurnitureType.TV_CODE, customTvPlacement, 9, false));
+
+        runMigration();
+
+        assertThat(roomFurnitureRepository.findAllByFloorId(firstFloorId))
+                .extracting(RoomFurniture::getId)
+                .containsExactlyInAnyOrderElementsOf(added.stream().map(RoomFurniture::getId).toList());
+        assertThat(roomFurnitureRepository.findAllByFloorId(floorWithTvId))
+                .extracting(RoomFurniture::getId)
+                .hasSize(2)
+                .contains(hiddenTvId);
+    }
+
+    private Member saveMember() {
+        return memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+    }
+
+    private RoomFloor createEmptyFirstFloor() {
+        Long roomId = roomService.createDefaultRoom(saveMember(), List.of(), RoomVisibility.SOCIAL_ON);
+        return roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getFirst();
+    }
+
+    private FurnitureVariant defaultVariant(String code) {
+        Long typeId = furnitureTypeRepository.findByCode(code).orElseThrow().getId();
+        return furnitureVariantRepository.findFirstByFurnitureTypeIdAndStatusOrderById(typeId, CatalogStatus.ACTIVE)
+                .orElseThrow();
+    }
+
+    private void runMigration() {
+        entityManager.flush();
+        new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V30__activate_tv_vanity_and_update_room_layout.sql")).execute(dataSource);
+        entityManager.clear();
+    }
+}
