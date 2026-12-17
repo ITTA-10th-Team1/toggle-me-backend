@@ -37,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -212,6 +213,78 @@ class MemberControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loginType").value("GUEST"))
                 .andExpect(jsonPath("$.email").isEmpty());
+    }
+
+    @Test
+    void 온보딩을_마친_회원도_닉네임만_바꿀_수_있고_핸들은_그대로다() throws Exception {
+        member.completeOnboarding();
+        String handle = member.getHandle();
+
+        changeNickname(bearer(), " 새 이름 ")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("새 이름"))
+                .andExpect(jsonPath("$.handle").value(handle))
+                .andExpect(jsonPath("$.onboardingStep").value("DONE"));
+    }
+
+    @Test
+    void 프로필_설정_전에_닉네임을_바꿔도_온보딩_단계는_그대로다() throws Exception {
+        Member incomplete = memberRepository.save(Member.create("user_" + randomSuffix(), "토글러"));
+
+        changeNickname("Bearer " + jwtTokenProvider.createAccessToken(incomplete.getId()), "새 이름")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onboardingStep").value("PROFILE"));
+    }
+
+    @Test
+    void 다른_회원과_같은_닉네임으로_바꿀_수_있다() throws Exception {
+        memberRepository.save(Member.create("other_" + randomSuffix(), "겹치는 이름"));
+
+        changeNickname(bearer(), "겹치는 이름")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("겹치는 이름"));
+    }
+
+    @Test
+    void 비었거나_30자를_넘는_닉네임은_400이고_바뀌지_않는다() throws Exception {
+        changeNickname(bearer(), "   ")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
+        changeNickname(bearer(), "가".repeat(31))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
+
+        assertThat(member.getNickname()).isEqualTo("토글러");
+    }
+
+    @Test
+    void 금칙어_닉네임은_400이고_바뀌지_않는다() throws Exception {
+        changeNickname(bearer(), "앞 FuCk 뒤")
+                .andExpect(status().isBadRequest());
+
+        assertThat(member.getNickname()).isEqualTo("토글러");
+    }
+
+    @Test
+    void 정지된_회원은_닉네임을_바꿀_수_없다() throws Exception {
+        member.suspend();
+
+        changeNickname(bearer(), "새 이름")
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_SUSPENDED"));
+
+        assertThat(member.getNickname()).isEqualTo("토글러");
+    }
+
+    @Test
+    void 미인증_닉네임_변경은_401이다() throws Exception {
+        mockMvc.perform(patch("/api/v1/members/me/nickname")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"이름\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions changeNickname(String authorization, String nickname) throws Exception {
+        return mockMvc.perform(patch("/api/v1/members/me/nickname")
+                .header("Authorization", authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nickname\":\"" + nickname + "\"}"));
     }
 
     @Test

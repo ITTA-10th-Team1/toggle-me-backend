@@ -5,6 +5,7 @@ import com.itta.toggleme.member.dto.HandleAvailabilityResponse;
 import com.itta.toggleme.member.dto.MemberDeleteRequest;
 import com.itta.toggleme.member.dto.MemberResponse;
 import com.itta.toggleme.member.dto.MemberProfileUpdateRequest;
+import com.itta.toggleme.member.dto.NicknameUpdateRequest;
 import com.itta.toggleme.member.service.MemberService;
 import com.itta.toggleme.member.service.MemberWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -58,6 +59,16 @@ public class MemberController {
     ) {
         return ResponseEntity.ok(memberService.toMyResponse(memberService.updateProfile(
                 Long.valueOf(jwt.getSubject()), request.handle(), request.nickname())));
+    }
+
+    @Operation(summary = "닉네임 변경", description = "온보딩을 마친 뒤에도 닉네임만 바꿀 수 있다. 닉네임은 중복을 허용한다")
+    @PatchMapping("/me/nickname")
+    public ResponseEntity<MemberResponse> updateNickname(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody NicknameUpdateRequest request
+    ) {
+        return ResponseEntity.ok(memberService.toMyResponse(memberService.updateNickname(
+                Long.valueOf(jwt.getSubject()), request.nickname())));
     }
 
     @Operation(summary = "튜토리얼 봤음 처리", description = "온보딩을 마친 회원만 가능하다. 여러 번 불러도 204")

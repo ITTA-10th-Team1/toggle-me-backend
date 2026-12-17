@@ -141,6 +141,17 @@ public class MemberService {
         };
     }
 
+    /** 닉네임만 바꾼다. 온보딩 단계와 상관없이 되고, 닉네임은 중복을 허용한다. */
+    @Transactional
+    public Member updateNickname(Long memberId, String rawNickname) {
+        Member member = getMember(memberId);
+        member.requireNotSuspended();
+        String nickname = rawNickname.strip();
+        disallowedWordFilter.validate(nickname);
+        member.changeNickname(nickname);
+        return member;
+    }
+
     public HandleAvailability checkHandleAvailability(Long memberId, String candidate) {
         Member member = getMember(memberId);
         String handle = normalizeHandle(candidate);

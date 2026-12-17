@@ -82,6 +82,10 @@ public class Member extends BaseTimeEntity {
         this.profileCompleted = true;
     }
 
+    public void changeNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
     public void requireNotSuspended() {
         if (status == MemberStatus.SUSPENDED) {
             throw new MemberSuspendedException();
