@@ -19,6 +19,7 @@ import com.itta.toggleme.room.dto.RoomResponse;
 import com.itta.toggleme.room.dto.SharedRoomResponse;
 import com.itta.toggleme.room.exception.FurniturePlacementNotConfiguredException;
 import com.itta.toggleme.room.exception.FurnitureVariantNotFoundException;
+import com.itta.toggleme.room.exception.InvalidFurniturePlacementException;
 import com.itta.toggleme.room.exception.InvalidFurnitureSelectionException;
 import com.itta.toggleme.room.exception.RoomNotFoundException;
 import com.itta.toggleme.room.exception.RoomStyleNotFoundException;
@@ -172,6 +173,9 @@ public class RoomService {
         RoomFurnitureUpdateRequest.Rotation rotation = item.rotationQuaternion();
         if (rotation != null) {
             placement = placement.withRotation(rotation.x(), rotation.y(), rotation.z(), rotation.w());
+        }
+        if (placement != current && !current.allowsFloorMoveTo(placement)) {
+            throw new InvalidFurniturePlacementException();
         }
         return placement;
     }

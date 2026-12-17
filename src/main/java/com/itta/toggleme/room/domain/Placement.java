@@ -39,6 +39,21 @@ public record Placement(
         return new Placement(positionX, positionY, positionZ, x, y, z, w, scaleX, scaleY, scaleZ);
     }
 
+    // 프론트 반올림(0.37, 0.7071 등)만큼의 오차
+    private static final double TOLERANCE = 0.01;
+
+    // 바닥 가구는 높이를 유지한 채 세로축(Y)으로만 돌 수 있다.
+    // 거울처럼 기본 자세에 x·z 성분이 있는 가구가 있어서, 값 자체가 아니라 현재 자세와의 차이(next × current⁻¹)를 본다
+    public boolean allowsFloorMoveTo(Placement next) {
+        double ax = next.rotationX, ay = next.rotationY, az = next.rotationZ, aw = next.rotationW;
+        double bx = -rotationX, by = -rotationY, bz = -rotationZ, bw = rotationW;
+        double tiltX = aw * bx + ax * bw + ay * bz - az * by;
+        double tiltZ = aw * bz + ax * by - ay * bx + az * bw;
+        return Math.abs(next.positionY - positionY) < TOLERANCE
+                && Math.abs(tiltX) < TOLERANCE
+                && Math.abs(tiltZ) < TOLERANCE;
+    }
+
     // 회전 없음, 크기 1
     public static Placement at(double x, double y, double z) {
         return new Placement(x, y, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0);

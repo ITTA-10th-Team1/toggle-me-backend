@@ -297,7 +297,7 @@ class RoomControllerTest {
                         .header("Authorization", bearer(owner)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].position.x").value(-1.2))
-                .andExpect(jsonPath("$[0].position.y").value(0.37))
+                .andExpect(jsonPath("$[0].position.y").value(0.0))
                 .andExpect(jsonPath("$[0].position.z").value(1.5))
                 .andExpect(jsonPath("$[0].rotationQuaternion.y").value(0.7071))
                 .andExpect(jsonPath("$[0].rotationQuaternion.w").value(0.7071))
@@ -375,7 +375,55 @@ class RoomControllerTest {
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
     }
 
-    private static final String MOVED = ",\"position\":{\"x\":-1.2,\"y\":0.37,\"z\":1.5}"
+    @ParameterizedTest
+    @ValueSource(strings = {
+            ",\"position\":{\"x\":1,\"y\":-0.5,\"z\":0}",
+            ",\"position\":{\"x\":1,\"y\":2,\"z\":0}",
+            ",\"rotationQuaternion\":{\"x\":0.7071,\"y\":0,\"z\":0,\"w\":0.7071}",
+            ",\"rotationQuaternion\":{\"x\":0,\"y\":0,\"z\":0.7071,\"w\":0.7071}"
+    })
+    void 높이를_바꾸거나_기울이면_400이다(String placement) throws Exception {
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(furnitureJsonWithFirst(false, placement)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FURNITURE_PLACEMENT"));
+    }
+
+    @Test
+    void 기본_자세가_누워_있는_가구도_세로축으로는_돌릴_수_있다() throws Exception {
+        // 거울의 기본 회전값
+        FurnitureType type = furnitureTypes.get(0);
+        type.configurePlacement(new Placement(1.0, 0.0, 0.0,
+                0.5865176916122437, 0.39496469497680664, -0.5865176320075989, 0.39496466517448425,
+                1.0, 1.0, 1.0), 1);
+        furnitureTypeRepository.saveAndFlush(type);
+
+        // 위 자세를 세로축으로 180도 돌린 값
+        saveFirstFurniture(false, ",\"rotationQuaternion\":{\"x\":-0.5865,\"y\":0.3950,\"z\":-0.5865,\"w\":-0.3950}")
+                .andExpect(jsonPath("$[0].rotationQuaternion.x").value(-0.5865));
+    }
+
+    @Test
+    void 방에_없던_가구를_꺼내면서_위치와_회전을_함께_저장한다() throws Exception {
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$[0].hidden").value(true))
+                .andExpect(jsonPath("$[0].position.x").value(1.0));
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from room_furniture where floor_id = ?", Long.class, floorId)).isZero();
+
+        saveFirstFurniture(false, MOVED);
+
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$[0].hidden").value(false))
+                .andExpect(jsonPath("$[0].position.x").value(-1.2))
+                .andExpect(jsonPath("$[0].rotationQuaternion.y").value(0.7071));
+    }
+
+    private static final String MOVED = ",\"position\":{\"x\":-1.2,\"y\":0,\"z\":1.5}"
             + ",\"rotationQuaternion\":{\"x\":0,\"y\":0.7071,\"z\":0,\"w\":0.7071}";
 
     private ResultActions saveFirstFurniture(boolean hidden, String placement) throws Exception {

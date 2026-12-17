@@ -70,6 +70,7 @@ public enum ErrorCode {
     ROOM_STYLE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "기본 방 스타일이 등록되어 있지 않습니다."),
     FURNITURE_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "가구 종류를 찾을 수 없습니다."),
     FURNITURE_VARIANT_NOT_FOUND(HttpStatus.NOT_FOUND, "가구 디자인을 찾을 수 없습니다."),
+    INVALID_FURNITURE_PLACEMENT(HttpStatus.BAD_REQUEST, "가구는 높이를 바꾸거나 기울일 수 없습니다."),
     INVALID_FURNITURE_SELECTION(HttpStatus.BAD_REQUEST, "가구 선택이 올바르지 않습니다."),
     FURNITURE_PLACEMENT_NOT_CONFIGURED(
             HttpStatus.INTERNAL_SERVER_ERROR,
