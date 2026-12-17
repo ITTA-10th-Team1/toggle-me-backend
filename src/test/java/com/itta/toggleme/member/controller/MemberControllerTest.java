@@ -9,7 +9,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.domain.LocalAccount;
+import com.itta.toggleme.member.domain.SocialAccount;
+import com.itta.toggleme.member.domain.SocialProvider;
+import com.itta.toggleme.member.repository.LocalAccountRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.repository.SocialAccountRepository;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
@@ -62,6 +67,12 @@ class MemberControllerTest {
 
     @Autowired
     private FurnitureVariantRepository furnitureVariantRepository;
+
+    @Autowired
+    private LocalAccountRepository localAccountRepository;
+
+    @Autowired
+    private SocialAccountRepository socialAccountRepository;
 
     private Member member;
 
@@ -157,6 +168,50 @@ class MemberControllerTest {
                         .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(Long.MAX_VALUE)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+    }
+
+    @Test
+    void 아이디_계정의_내_정보에는_가입일과_LOCAL과_이메일이_있다() throws Exception {
+        String suffix = randomSuffix();
+        localAccountRepository.save(LocalAccount.create(
+                member, "id" + suffix, suffix + "@example.com", null, "hash"));
+
+        mockMvc.perform(get("/api/v1/members/me").header("Authorization", bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.createdAt").isString())
+                .andExpect(jsonPath("$.loginType").value("LOCAL"))
+                .andExpect(jsonPath("$.email").value(suffix + "@example.com"));
+    }
+
+    @Test
+    void 카카오_계정의_내_정보는_KAKAO이고_이메일이_없다() throws Exception {
+        socialAccountRepository.save(SocialAccount.connect(member, SocialProvider.KAKAO, randomSuffix()));
+
+        mockMvc.perform(get("/api/v1/members/me").header("Authorization", bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginType").value("KAKAO"))
+                .andExpect(jsonPath("$.email").isEmpty());
+    }
+
+    @Test
+    void 구글_계정의_내_정보는_GOOGLE이고_이메일이_없다() throws Exception {
+        socialAccountRepository.save(SocialAccount.connect(member, SocialProvider.GOOGLE, randomSuffix()));
+
+        mockMvc.perform(get("/api/v1/members/me").header("Authorization", bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginType").value("GOOGLE"))
+                .andExpect(jsonPath("$.email").isEmpty());
+    }
+
+    @Test
+    void 게스트의_내_정보는_GUEST이고_이메일이_없다() throws Exception {
+        Member guest = memberRepository.save(Member.createGuest("user_" + randomSuffix(), "게스트"));
+
+        mockMvc.perform(get("/api/v1/members/me")
+                        .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(guest.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginType").value("GUEST"))
+                .andExpect(jsonPath("$.email").isEmpty());
     }
 
     @Test

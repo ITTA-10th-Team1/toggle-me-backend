@@ -46,7 +46,7 @@ public class MemberController {
     @Operation(summary = "내 정보 조회 (온보딩 단계 포함)")
     @GetMapping("/me")
     public ResponseEntity<MemberResponse> getMe(@AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.ok(MemberResponse.from(
+        return ResponseEntity.ok(memberService.toMyResponse(
                 memberService.getMember(Long.valueOf(jwt.getSubject()))));
     }
 
@@ -56,7 +56,7 @@ public class MemberController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberProfileUpdateRequest request
     ) {
-        return ResponseEntity.ok(MemberResponse.from(memberService.updateProfile(
+        return ResponseEntity.ok(memberService.toMyResponse(memberService.updateProfile(
                 Long.valueOf(jwt.getSubject()), request.handle(), request.nickname())));
     }
 
