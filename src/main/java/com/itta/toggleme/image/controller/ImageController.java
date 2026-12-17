@@ -1,15 +1,18 @@
 package com.itta.toggleme.image.controller;
 
 import com.itta.toggleme.image.dto.ImageAnalysisCreateRequest;
+import com.itta.toggleme.image.dto.ImageAnalysisReportCreateRequest;
 import com.itta.toggleme.image.dto.ImageAnalysisResponse;
 import com.itta.toggleme.image.dto.ImageUploadUrlCreateRequest;
 import com.itta.toggleme.image.dto.ImageUploadUrlResponse;
+import com.itta.toggleme.image.service.ImageAnalysisReportService;
 import com.itta.toggleme.image.service.ImageAnalysisService;
 import com.itta.toggleme.image.service.ImageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "이미지·AI 태그", description = "기록하기 ①② 사진 업로드 URL 발급, AI 추천 태그")
@@ -28,6 +32,7 @@ public class ImageController {
 
     private final ImageService imageService;
     private final ImageAnalysisService imageAnalysisService;
+    private final ImageAnalysisReportService imageAnalysisReportService;
 
     @Operation(summary = "① 사진 업로드 URL 발급 (앱이 S3에 직접 PUT)")
     @PostMapping("/upload-url")
@@ -67,5 +72,19 @@ public class ImageController {
             @PathVariable Long analysisId
     ) {
         return ResponseEntity.ok(imageAnalysisService.getAnalysis(Long.valueOf(jwt.getSubject()), analysisId));
+    }
+
+    @Operation(
+            summary = "AI 추천 결과 신고 (카테고리·추천 태그)",
+            description = "내 분석 중 완료된 것만 신고할 수 있다. 같은 분석을 다시 신고해도 204이고 처음 신고가 유지된다."
+    )
+    @PostMapping("/analysis/{analysisId}/reports")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reportAnalysis(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long analysisId,
+            @Valid @RequestBody ImageAnalysisReportCreateRequest request
+    ) {
+        imageAnalysisReportService.report(Long.valueOf(jwt.getSubject()), analysisId, request);
     }
 }

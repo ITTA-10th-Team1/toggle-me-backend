@@ -5,7 +5,9 @@ import com.itta.toggleme.image.domain.ImageAnalysisStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,10 @@ import org.springframework.data.repository.query.Param;
 public interface ImageAnalysisRepository extends JpaRepository<ImageAnalysis, Long> {
 
     Optional<ImageAnalysis> findByIdAndMemberId(Long id, Long memberId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select analysis from ImageAnalysis analysis where analysis.id = :id and analysis.member.id = :memberId")
+    Optional<ImageAnalysis> findByIdAndMemberIdForUpdate(@Param("id") Long id, @Param("memberId") Long memberId);
 
     // 분석 스레드는 트랜잭션 밖이라 가구를 함께 읽어 온다
     @Query("select analysis from ImageAnalysis analysis left join fetch analysis.furnitureType where analysis.id = :id")

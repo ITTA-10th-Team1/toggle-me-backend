@@ -71,7 +71,7 @@
         .reports-table td { white-space: normal; overflow-wrap: anywhere; }
         .reports-table td:last-child { white-space: nowrap; }
         .reports .controls { margin-top: 12px; align-items: center; }
-        #reports-status { color: var(--danger); }
+        #reports-status, #ai-reports-status { color: var(--danger); }
 
         table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -140,6 +140,22 @@
             <button id="reports-previous" type="button" disabled>이전</button>
             <span id="reports-page" class="muted"></span>
             <button id="reports-next" type="button" disabled>다음</button>
+        </div>
+    </section>
+
+    <section class="panel reports" aria-labelledby="ai-reports-title">
+        <h2 id="ai-reports-title">AI 추천 신고</h2>
+        <p id="ai-reports-status" role="status"></p>
+        <div class="reports-table">
+            <table>
+                <thead><tr><th>신고 시각</th><th>신고 내용</th><th>AI 추천 결과</th><th>사진</th></tr></thead>
+                <tbody id="ai-reports"></tbody>
+            </table>
+        </div>
+        <div class="controls">
+            <button id="ai-reports-previous" type="button" disabled>이전</button>
+            <span id="ai-reports-page" class="muted"></span>
+            <button id="ai-reports-next" type="button" disabled>다음</button>
         </div>
     </section>
 
@@ -410,6 +426,53 @@
     $("#reports-next").addEventListener("click", () => loadReports(reportPage + 1));
     $("#refresh").addEventListener("click", () => loadReports(reportPage));
     loadReports();
+
+    const aiReasonLabels = {
+        INAPPROPRIATE: "불쾌·부적절", MISMATCH: "사진과 안 맞음", PRIVACY: "개인정보 노출", OTHER: "기타"
+    };
+    const aiTargetLabels = { CATEGORY: "카테고리", TAG: "추천 태그" };
+    let aiReportPage = 0;
+
+    function aiReportRow(report) {
+        const link = document.createElement("a");
+        link.textContent = "사진 보기";
+        link.href = report.imageUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        const photo = cell("");
+        photo.append(link);
+        const targets = report.targets.map(target => aiTargetLabels[target]).join(", ");
+        const result = [report.furnitureCodes.join(", "), report.tags.join(" ")].filter(Boolean).join(" · ");
+        return row(
+            cell(new Date(report.createdAt).toLocaleString("ko-KR")),
+            cell(`${targets} · ${aiReasonLabels[report.reason]} (@${report.handle})`),
+            cell(result || "—"), photo
+        );
+    }
+
+    async function loadAiReports(page = 0) {
+        $("#ai-reports-status").textContent = "";
+        try {
+            const response = await fetch(`/api/v1/admin/ai-reports?page=${page}`, { credentials: "same-origin" });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (data.content.length === 0 && page > 0) return loadAiReports(page - 1);
+            aiReportPage = data.page.number;
+            $("#ai-reports").replaceChildren(...data.content.map(aiReportRow));
+            $("#ai-reports-page").textContent = data.page.totalPages === 0
+                ? "AI 추천 신고가 없습니다."
+                : `${aiReportPage + 1} / ${data.page.totalPages}`;
+            $("#ai-reports-previous").disabled = aiReportPage === 0;
+            $("#ai-reports-next").disabled = aiReportPage + 1 >= data.page.totalPages;
+        } catch {
+            $("#ai-reports-status").textContent = "AI 추천 신고를 불러오지 못했습니다.";
+        }
+    }
+
+    $("#ai-reports-previous").addEventListener("click", () => loadAiReports(aiReportPage - 1));
+    $("#ai-reports-next").addEventListener("click", () => loadAiReports(aiReportPage + 1));
+    $("#refresh").addEventListener("click", () => loadAiReports(aiReportPage));
+    loadAiReports();
 
     $("#refresh").addEventListener("click", load);
     $("#days").addEventListener("change", load);

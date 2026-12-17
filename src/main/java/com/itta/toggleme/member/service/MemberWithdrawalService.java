@@ -1,8 +1,10 @@
 package com.itta.toggleme.member.service;
 
+import com.itta.toggleme.auth.client.GoogleIdTokenVerifier;
 import com.itta.toggleme.auth.client.KakaoClient;
 import com.itta.toggleme.auth.client.KakaoOAuthClient;
 import com.itta.toggleme.auth.client.KakaoUnlinkClient;
+import com.itta.toggleme.auth.exception.InvalidGoogleTokenException;
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
 import com.itta.toggleme.auth.repository.EmailVerificationRepository;
 import com.itta.toggleme.auth.repository.RefreshTokenRepository;
@@ -11,6 +13,7 @@ import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.member.domain.LocalAccount;
+import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.SocialAccount;
 import com.itta.toggleme.member.domain.SocialProvider;
 import com.itta.toggleme.member.dto.MemberDeleteRequest;
@@ -63,6 +66,7 @@ public class MemberWithdrawalService {
     private final KakaoClient kakaoClient;
     private final KakaoOAuthClient kakaoOAuthClient;
     private final KakaoUnlinkClient kakaoUnlinkClient;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final ImageService imageService;
     private final PlatformTransactionManager transactionManager;
 
@@ -71,10 +75,8 @@ public class MemberWithdrawalService {
         TransactionTemplate readTransaction = new TransactionTemplate(transactionManager);
         readTransaction.setReadOnly(true);
         WithdrawalAccounts accounts = readTransaction.execute(status -> {
-            if (!memberRepository.existsById(memberId)) {
-                throw new MemberNotFoundException();
-            }
-            return snapshotAccounts(localAccountRepository.findByMemberId(memberId),
+            Member member = memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
+            return snapshotAccounts(member.isGuest(), localAccountRepository.findByMemberId(memberId),
                     socialAccountRepository.findAllByMemberId(memberId));
         });
 
@@ -86,9 +88,10 @@ public class MemberWithdrawalService {
 
     private void deleteMember(Long memberId, WithdrawalAccounts verifiedAccounts) {
         // 트랜잭션의 첫 읽기로 회원 행을 잠가 동시 탈퇴·기록 저장과 섞이지 않게 한다
-        memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        Member lockedMember = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
         // 자체 계정 행도 잠가 비밀번호 재확인과 삭제 사이에 재설정되지 않게 한다
-        WithdrawalAccounts accounts = snapshotAccounts(localAccountRepository.findByMemberIdForUpdate(memberId),
+        WithdrawalAccounts accounts = snapshotAccounts(lockedMember.isGuest(),
+                localAccountRepository.findByMemberIdForUpdate(memberId),
                 socialAccountRepository.findAllByMemberId(memberId));
         if (!accounts.equals(verifiedAccounts)) {
             throw new WithdrawalReauthFailedException();
@@ -128,7 +131,7 @@ public class MemberWithdrawalService {
     }
 
     private WithdrawalAccounts snapshotAccounts(
-            Optional<LocalAccount> localAccount, List<SocialAccount> socialAccounts
+            boolean guest, Optional<LocalAccount> localAccount, List<SocialAccount> socialAccounts
     ) {
         LocalCredentials local = localAccount
                 .map(account -> new LocalCredentials(account.getId(), account.getEmail(), account.getPasswordHash()))
@@ -137,14 +140,27 @@ public class MemberWithdrawalService {
                 .map(account -> new SocialCredentials(
                         account.getId(), account.getProvider(), account.getProviderUserId()))
                 .collect(Collectors.toUnmodifiableSet());
-        return new WithdrawalAccounts(local, social);
+        return new WithdrawalAccounts(guest, local, social);
     }
 
-    // 아이디·비밀번호 계정이 있으면 비밀번호로, 없으면 카카오 재로그인으로 확인한다
+    // 게스트는 증명할 계정이 없어 토큰만으로 지울 수 있다. 아이디·비밀번호 계정이 있으면 비밀번호로, 없으면 구글 또는 카카오 재로그인으로 확인한다.
+    // 확인 뒤 삭제 전에 게스트가 계정을 연결하면 deleteMember의 스냅숏 비교에서 걸린다
     private void verifyIdentity(WithdrawalAccounts accounts, MemberDeleteRequest request) {
+        if (accounts.guest()) {
+            return;
+        }
         if (accounts.local() != null) {
             String password = request == null ? null : request.password();
             if (password == null || !passwordEncoder.matches(password, accounts.local().passwordHash())) {
+                throw new WithdrawalReauthFailedException();
+            }
+            return;
+        }
+        if (request != null && StringUtils.hasText(request.googleIdToken())) {
+            String googleUserId = reauthenticatedGoogleUserId(request.googleIdToken());
+            boolean ownsGoogleAccount = accounts.social().stream().anyMatch(account ->
+                    account.provider() == SocialProvider.GOOGLE && account.providerUserId().equals(googleUserId));
+            if (!ownsGoogleAccount) {
                 throw new WithdrawalReauthFailedException();
             }
             return;
@@ -153,6 +169,15 @@ public class MemberWithdrawalService {
         boolean ownsAccount = accounts.social().stream().anyMatch(account ->
                 account.provider() == SocialProvider.KAKAO && account.providerUserId().equals(kakaoUserId));
         if (!ownsAccount) {
+            throw new WithdrawalReauthFailedException();
+        }
+    }
+
+    // 구글 공개키 조회 실패는 502(GOOGLE_API_ERROR) 그대로, 토큰이 틀렸으면 400으로 바꾼다
+    private String reauthenticatedGoogleUserId(String idToken) {
+        try {
+            return googleIdTokenVerifier.verify(idToken).googleId();
+        } catch (InvalidGoogleTokenException e) {
             throw new WithdrawalReauthFailedException();
         }
     }
@@ -176,7 +201,7 @@ public class MemberWithdrawalService {
         }
     }
 
-    private record WithdrawalAccounts(LocalCredentials local, Set<SocialCredentials> social) {
+    private record WithdrawalAccounts(boolean guest, LocalCredentials local, Set<SocialCredentials> social) {
     }
 
     private record LocalCredentials(Long id, String email, String passwordHash) {

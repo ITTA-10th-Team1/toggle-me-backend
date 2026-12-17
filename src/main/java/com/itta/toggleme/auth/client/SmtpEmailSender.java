@@ -34,6 +34,12 @@ public class SmtpEmailSender implements EmailSender {
                 + "10분 안에 입력해 주세요. 본인이 요청하지 않았다면 이 메일을 무시해 주세요."));
     }
 
+    @Override
+    public void sendLoginId(String to, String loginId) {
+        send(buildMessage(to, "[ToggleMe] 아이디 안내", "ToggleMe 아이디는 " + loginId + " 입니다.\n"
+                + "본인이 요청하지 않았다면 이 메일을 무시해 주세요."));
+    }
+
     private void send(SimpleMailMessage message) {
         try {
             mailSender.send(message);

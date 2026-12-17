@@ -6,4 +6,6 @@ public interface EmailSender {
     void sendVerificationCode(String to, String code);
 
     void sendPasswordResetCode(String to, String code);
+
+    void sendLoginId(String to, String loginId);
 }

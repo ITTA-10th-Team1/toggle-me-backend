@@ -47,6 +47,10 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean tutorialCompleted;
 
+    // 로그인 계정(아이디·소셜)이 없는 임시 회원. 계정을 연결하면 false가 되고 그때까지의 기록이 그대로 이어진다
+    @Column(nullable = false)
+    private boolean guest;
+
     private Member(String handle, String nickname) {
         this.handle = handle;
         this.nickname = nickname;
@@ -56,6 +60,16 @@ public class Member extends BaseTimeEntity {
 
     public static Member create(String handle, String nickname) {
         return new Member(handle, nickname);
+    }
+
+    public static Member createGuest(String handle, String nickname) {
+        Member member = new Member(handle, nickname);
+        member.guest = true;
+        return member;
+    }
+
+    public void convertFromGuest() {
+        this.guest = false;
     }
 
     public void completeOnboarding() {

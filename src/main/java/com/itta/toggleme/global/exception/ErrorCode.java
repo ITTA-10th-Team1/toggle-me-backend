@@ -22,6 +22,11 @@ public enum ErrorCode {
     // auth
     INVALID_KAKAO_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 카카오 토큰입니다."),
     KAKAO_API_ERROR(HttpStatus.BAD_GATEWAY, "카카오 서버와 통신 중 오류가 발생했습니다."),
+    INVALID_GOOGLE_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 구글 토큰입니다."),
+    GOOGLE_API_ERROR(HttpStatus.BAD_GATEWAY, "구글 서버와 통신 중 오류가 발생했습니다."),
+    GUEST_ONLY(HttpStatus.CONFLICT, "게스트 계정만 전환할 수 있습니다."),
+    SOCIAL_ACCOUNT_ALREADY_LINKED(HttpStatus.CONFLICT, "이미 다른 회원이 사용 중인 계정입니다. 해당 계정으로 로그인해 주세요."),
+    GUEST_SIGNUP_TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 Refresh Token입니다."),
     LOGIN_ID_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
@@ -34,6 +39,9 @@ public enum ErrorCode {
             "인증 코드를 여러 번 잘못 입력했습니다. 코드를 다시 요청해 주세요."),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "이메일 인증이 필요합니다."),
     EMAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "인증 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    // 401이면 앱이 토큰 만료로 보고 갱신을 시도하므로 400으로 돌려준다
+    CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
+    LOCAL_ACCOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "아이디로 가입한 계정만 비밀번호를 바꿀 수 있습니다."),
 
     // member
     HANDLE_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "회원 핸들 생성에 실패했습니다."),
@@ -62,6 +70,7 @@ public enum ErrorCode {
     ROOM_STYLE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "기본 방 스타일이 등록되어 있지 않습니다."),
     FURNITURE_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "가구 종류를 찾을 수 없습니다."),
     FURNITURE_VARIANT_NOT_FOUND(HttpStatus.NOT_FOUND, "가구 디자인을 찾을 수 없습니다."),
+    INVALID_FURNITURE_PLACEMENT(HttpStatus.BAD_REQUEST, "가구는 높이를 바꾸거나 기울일 수 없습니다."),
     INVALID_FURNITURE_SELECTION(HttpStatus.BAD_REQUEST, "가구 선택이 올바르지 않습니다."),
     FURNITURE_PLACEMENT_NOT_CONFIGURED(
             HttpStatus.INTERNAL_SERVER_ERROR,
@@ -72,6 +81,7 @@ public enum ErrorCode {
     IMAGE_INVALID(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지입니다."),
     IMAGE_ANALYSIS_UNSUPPORTED(HttpStatus.BAD_REQUEST, "이 가구는 AI 분석을 하지 않습니다."),
     IMAGE_ANALYSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "이미지 분석을 찾을 수 없습니다."),
+    IMAGE_ANALYSIS_NOT_COMPLETED(HttpStatus.CONFLICT, "완료된 AI 분석 결과만 신고할 수 있습니다."),
     IMAGE_ANALYSIS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "분석 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
     IMAGE_ANALYSIS_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "진행 중인 분석이 많습니다. 잠시 후 다시 시도해 주세요."),
     IMAGE_ANALYSIS_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 사진 분석 횟수를 모두 사용했습니다."),

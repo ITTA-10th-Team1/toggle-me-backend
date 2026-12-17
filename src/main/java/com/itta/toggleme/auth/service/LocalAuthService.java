@@ -36,12 +36,7 @@ public class LocalAuthService {
                                 String nickname) {
         String normalizedLoginId = LocalAccount.normalizeLoginId(loginId);
         String normalizedEmail = LocalAccount.normalizeEmail(email);
-        if (localAccountRepository.existsByLoginId(normalizedLoginId)) {
-            throw new LoginIdAlreadyExistsException();
-        }
-        if (localAccountRepository.existsByEmail(normalizedEmail)) {
-            throw new EmailAlreadyExistsException();
-        }
+        checkNotTaken(normalizedLoginId, normalizedEmail);
 
         // 가입이 실패해 롤백되면 토큰 소비도 취소되어 같은 토큰으로 다시 시도할 수 있다
         Instant emailVerifiedAt = emailVerificationService.consumeToken(normalizedEmail, emailVerificationToken);
@@ -49,6 +44,31 @@ public class LocalAuthService {
         Member member = memberService.register(nickname);
         saveAccount(member, normalizedLoginId, normalizedEmail, emailVerifiedAt, passwordEncoder.encode(password));
         return LoginResponse.of(tokenService.issue(member), member);
+    }
+
+    /** 게스트가 아이디로 가입한다. 새 회원을 만들지 않고 같은 회원에 계정을 붙여 기록이 그대로 이어진다. */
+    @Transactional
+    public LoginResponse convertGuest(Long memberId, String loginId, String email, String emailVerificationToken,
+                                      String password) {
+        String normalizedLoginId = LocalAccount.normalizeLoginId(loginId);
+        String normalizedEmail = LocalAccount.normalizeEmail(email);
+        Member member = memberService.lockGuest(memberId);
+        checkNotTaken(normalizedLoginId, normalizedEmail);
+
+        Instant emailVerifiedAt = emailVerificationService.consumeToken(normalizedEmail, emailVerificationToken);
+
+        saveAccount(member, normalizedLoginId, normalizedEmail, emailVerifiedAt, passwordEncoder.encode(password));
+        member.convertFromGuest();
+        return LoginResponse.of(tokenService.issue(member), member);
+    }
+
+    private void checkNotTaken(String normalizedLoginId, String normalizedEmail) {
+        if (localAccountRepository.existsByLoginId(normalizedLoginId)) {
+            throw new LoginIdAlreadyExistsException();
+        }
+        if (localAccountRepository.existsByEmail(normalizedEmail)) {
+            throw new EmailAlreadyExistsException();
+        }
     }
 
     /** 가입 전 중복확인용. 확인 뒤 가입 전에 다른 사람이 먼저 가입할 수 있어 가입 API의 409 확인은 그대로 둔다. */
