@@ -80,6 +80,7 @@ public enum ErrorCode {
     IMAGE_INVALID(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지입니다."),
     IMAGE_ANALYSIS_UNSUPPORTED(HttpStatus.BAD_REQUEST, "이 가구는 AI 분석을 하지 않습니다."),
     IMAGE_ANALYSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "이미지 분석을 찾을 수 없습니다."),
+    IMAGE_ANALYSIS_NOT_COMPLETED(HttpStatus.CONFLICT, "완료된 AI 분석 결과만 신고할 수 있습니다."),
     IMAGE_ANALYSIS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "분석 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
     IMAGE_ANALYSIS_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "진행 중인 분석이 많습니다. 잠시 후 다시 시도해 주세요."),
     IMAGE_ANALYSIS_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 사진 분석 횟수를 모두 사용했습니다."),
