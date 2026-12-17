@@ -4,6 +4,7 @@ import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
+import com.itta.toggleme.room.domain.Placement;
 import com.itta.toggleme.room.domain.Room;
 import com.itta.toggleme.room.domain.RoomFloor;
 import com.itta.toggleme.room.domain.RoomFurniture;
@@ -18,6 +19,7 @@ import com.itta.toggleme.room.dto.RoomResponse;
 import com.itta.toggleme.room.dto.SharedRoomResponse;
 import com.itta.toggleme.room.exception.FurniturePlacementNotConfiguredException;
 import com.itta.toggleme.room.exception.FurnitureVariantNotFoundException;
+import com.itta.toggleme.room.exception.InvalidFurniturePlacementException;
 import com.itta.toggleme.room.exception.InvalidFurnitureSelectionException;
 import com.itta.toggleme.room.exception.RoomNotFoundException;
 import com.itta.toggleme.room.exception.RoomStyleNotFoundException;
@@ -155,10 +157,27 @@ public class RoomService {
             }
             RoomFurnitureUpdateRequest.Item item = itemsByType.get(type.getId());
             roomFurniture.customize(variantsById.get(item.variantId()), item.hidden());
+            roomFurniture.relocate(placementFor(roomFurniture.getPlacement(), item));
             furniture.add(roomFurniture);
         }
         roomFurnitureRepository.saveAllAndFlush(furniture);
         return furnitureResponses(types, furniture);
+    }
+
+    private Placement placementFor(Placement current, RoomFurnitureUpdateRequest.Item item) {
+        Placement placement = current;
+        RoomFurnitureUpdateRequest.Position position = item.position();
+        if (position != null) {
+            placement = placement.withPosition(position.x(), position.y(), position.z());
+        }
+        RoomFurnitureUpdateRequest.Rotation rotation = item.rotationQuaternion();
+        if (rotation != null) {
+            placement = placement.withRotation(rotation.x(), rotation.y(), rotation.z(), rotation.w());
+        }
+        if (placement != current && !current.allowsFloorMoveTo(placement)) {
+            throw new InvalidFurniturePlacementException();
+        }
+        return placement;
     }
 
     @Transactional

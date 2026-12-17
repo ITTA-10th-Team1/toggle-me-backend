@@ -71,7 +71,10 @@ public class RoomController {
         return ResponseEntity.ok(roomService.getFurniture(memberId(jwt), roomId, floorId));
     }
 
-    @Operation(summary = "방 가구 커스터마이징 저장 (디자인·숨김)")
+    @Operation(
+            summary = "방 가구 커스터마이징 저장 (디자인·숨김·위치·회전)",
+            description = "position과 rotationQuaternion은 선택이다. 보내지 않으면 저장된 값을 유지한다. 높이(y)를 바꾸거나 기울이는(Y축 외 회전) 값은 400이다. 크기는 바뀌지 않는다."
+    )
     @PutMapping("/{roomId}/floors/{floorId}/furniture")
     public ResponseEntity<List<RoomFurnitureResponse>> updateFurniture(
             @AuthenticationPrincipal Jwt jwt,
