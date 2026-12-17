@@ -8,12 +8,15 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import com.itta.toggleme.member.exception.MemberSuspendedException;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Getter
 @Entity
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member extends BaseTimeEntity {
 
@@ -44,6 +47,10 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean tutorialCompleted;
 
+    // 로그인 계정(아이디·소셜)이 없는 임시 회원. 계정을 연결하면 false가 되고 그때까지의 기록이 그대로 이어진다
+    @Column(nullable = false)
+    private boolean guest;
+
     private Member(String handle, String nickname) {
         this.handle = handle;
         this.nickname = nickname;
@@ -55,6 +62,16 @@ public class Member extends BaseTimeEntity {
         return new Member(handle, nickname);
     }
 
+    public static Member createGuest(String handle, String nickname) {
+        Member member = new Member(handle, nickname);
+        member.guest = true;
+        return member;
+    }
+
+    public void convertFromGuest() {
+        this.guest = false;
+    }
+
     public void completeOnboarding() {
         this.onboardingCompleted = true;
     }
@@ -63,6 +80,24 @@ public class Member extends BaseTimeEntity {
         this.handle = handle;
         this.nickname = nickname;
         this.profileCompleted = true;
+    }
+
+    public void requireNotSuspended() {
+        if (status == MemberStatus.SUSPENDED) {
+            throw new MemberSuspendedException();
+        }
+    }
+
+    public void suspend() {
+        if (status == MemberStatus.ACTIVE) {
+            status = MemberStatus.SUSPENDED;
+        }
+    }
+
+    public void unsuspend() {
+        if (status == MemberStatus.SUSPENDED) {
+            status = MemberStatus.ACTIVE;
+        }
     }
 
     public OnboardingStep getOnboardingStep() {

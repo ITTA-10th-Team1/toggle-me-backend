@@ -1,16 +1,20 @@
 package com.itta.toggleme.auth.controller;
 
+import com.itta.toggleme.auth.dto.GoogleLoginRequest;
 import com.itta.toggleme.auth.dto.KakaoCodeLoginRequest;
 import com.itta.toggleme.auth.dto.KakaoLoginRequest;
 import com.itta.toggleme.auth.dto.LocalLoginRequest;
 import com.itta.toggleme.auth.dto.LocalSignUpRequest;
 import com.itta.toggleme.auth.dto.LoginIdAvailabilityRequest;
 import com.itta.toggleme.auth.dto.LoginIdAvailabilityResponse;
+import com.itta.toggleme.auth.dto.LoginIdReminderRequest;
 import com.itta.toggleme.auth.dto.LoginResponse;
 import com.itta.toggleme.auth.dto.RefreshTokenRequest;
 import com.itta.toggleme.auth.dto.TokenResponse;
 import com.itta.toggleme.auth.service.AuthService;
+import com.itta.toggleme.auth.service.GuestService;
 import com.itta.toggleme.auth.service.LocalAuthService;
+import com.itta.toggleme.auth.service.LoginIdReminderService;
 import com.itta.toggleme.auth.service.TokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +40,8 @@ public class AuthController {
     private final AuthService authService;
     private final LocalAuthService localAuthService;
     private final TokenService tokenService;
+    private final LoginIdReminderService loginIdReminderService;
+    private final GuestService guestService;
 
     @Operation(summary = "카카오 로그인·회원가입 (첫 로그인이면 자동 가입)")
     @PostMapping("/oauth/kakao")
@@ -47,6 +53,38 @@ public class AuthController {
     @PostMapping("/oauth/kakao/code")
     public ResponseEntity<LoginResponse> loginWithKakaoCode(@Valid @RequestBody KakaoCodeLoginRequest request) {
         return ResponseEntity.ok(authService.loginWithKakaoCode(request.code(), request.redirectUri()));
+    }
+
+    @Operation(summary = "구글 로그인·회원가입 (구글에서 받은 ID 토큰, 첫 로그인이면 자동 가입)")
+    @PostMapping("/oauth/google")
+    public ResponseEntity<LoginResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(authService.loginWithGoogle(request.idToken()));
+    }
+
+    @Operation(summary = "비회원(게스트)으로 시작 (계정 없는 임시 회원, 로그인한 뒤 계정을 연결하면 기록이 이어진다)")
+    @PostMapping("/guest")
+    public ResponseEntity<LoginResponse> startGuest() {
+        return ResponseEntity.ok(guestService.start());
+    }
+
+    @Operation(summary = "게스트를 아이디 계정으로 전환 (이메일 인증 후 받은 verificationToken 필요, nickname은 쓰지 않는다)")
+    @PostMapping("/guest/convert/local")
+    public ResponseEntity<LoginResponse> convertGuestToLocal(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody LocalSignUpRequest request
+    ) {
+        return ResponseEntity.ok(localAuthService.convertGuest(
+                Long.valueOf(jwt.getSubject()), request.loginId(), request.email(),
+                request.emailVerificationToken(), request.password()));
+    }
+
+    @Operation(summary = "게스트에 카카오 계정 연결 (이미 다른 회원이 쓰는 카카오 계정이면 409)")
+    @PostMapping("/guest/convert/kakao")
+    public ResponseEntity<LoginResponse> convertGuestToKakao(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody KakaoLoginRequest request
+    ) {
+        return ResponseEntity.ok(authService.convertGuestToKakao(Long.valueOf(jwt.getSubject()), request.accessToken()));
     }
 
     @Operation(summary = "자체 회원가입 (이메일 인증 후 받은 verificationToken 필요, 가입 즉시 토큰 발급)")
@@ -64,6 +102,13 @@ public class AuthController {
             @Valid @ModelAttribute LoginIdAvailabilityRequest request) {
         return ResponseEntity.ok(new LoginIdAvailabilityResponse(
                 localAuthService.isLoginIdAvailable(request.loginId())));
+    }
+
+    @Operation(summary = "아이디 찾기 (가입된 자체 계정 이메일이면 아이디를 메일로 발송, 아니어도 204로 같은 응답)")
+    @PostMapping("/login-id-reminder")
+    public ResponseEntity<Void> sendLoginId(@Valid @RequestBody LoginIdReminderRequest request) {
+        loginIdReminderService.sendLoginId(request.email());
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "자체 로그인 (아이디·비밀번호)")

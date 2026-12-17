@@ -4,6 +4,7 @@ import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
+import com.itta.toggleme.room.domain.Placement;
 import com.itta.toggleme.room.domain.Room;
 import com.itta.toggleme.room.domain.RoomFloor;
 import com.itta.toggleme.room.domain.RoomFurniture;
@@ -18,6 +19,7 @@ import com.itta.toggleme.room.dto.RoomResponse;
 import com.itta.toggleme.room.dto.SharedRoomResponse;
 import com.itta.toggleme.room.exception.FurniturePlacementNotConfiguredException;
 import com.itta.toggleme.room.exception.FurnitureVariantNotFoundException;
+import com.itta.toggleme.room.exception.InvalidFurniturePlacementException;
 import com.itta.toggleme.room.exception.InvalidFurnitureSelectionException;
 import com.itta.toggleme.room.exception.RoomNotFoundException;
 import com.itta.toggleme.room.exception.RoomStyleNotFoundException;
@@ -48,10 +50,6 @@ public class RoomService {
     private static final String DEFAULT_ROOM_NAME = "나의 방";
     private static final String DEFAULT_FLOOR_NAME = "1층";
     private static final int FIRST_FLOOR_NUMBER = 1;
-    // MVP는 거울·냉장고 2종만 구현해 2개로 낮췄다. 가구 5종이 되면 기획대로 4로 되돌린다
-    private static final int MIN_FURNITURE_COUNT = 2;
-    private static final int MAX_FURNITURE_COUNT = 5;
-    private static final int MAX_HIDDEN_FURNITURE_COUNT = 1;
 
     private final RoomRepository roomRepository;
     private final RoomFloorRepository roomFloorRepository;
@@ -103,7 +101,7 @@ public class RoomService {
     }
 
     // 다른 회원이 보는 방. 공개 여부는 부르는 쪽(VisibleMemberService)이 먼저 확인한다
-    public SharedRoomResponse getSharedRoom(Long ownerId) {
+    public SharedRoomResponse getSharedRoom(Long ownerId, boolean ownerView) {
         Room room = roomRepository.findFirstByOwnerIdOrderById(ownerId)
                 .filter(found -> found.getStatus() == RoomStatus.ACTIVE)
                 .orElseThrow(RoomNotFoundException::new);
@@ -119,7 +117,7 @@ public class RoomService {
                 floor.getWallStyle().getId(),
                 floor.getFloorStyle().getId(),
                 furniture,
-                roomTagService.getMyRoomTags(ownerId, room.getId())
+                roomTagService.getRoomTags(room, ownerView)
         );
     }
 
@@ -159,10 +157,27 @@ public class RoomService {
             }
             RoomFurnitureUpdateRequest.Item item = itemsByType.get(type.getId());
             roomFurniture.customize(variantsById.get(item.variantId()), item.hidden());
+            roomFurniture.relocate(placementFor(roomFurniture.getPlacement(), item));
             furniture.add(roomFurniture);
         }
         roomFurnitureRepository.saveAllAndFlush(furniture);
         return furnitureResponses(types, furniture);
+    }
+
+    private Placement placementFor(Placement current, RoomFurnitureUpdateRequest.Item item) {
+        Placement placement = current;
+        RoomFurnitureUpdateRequest.Position position = item.position();
+        if (position != null) {
+            placement = placement.withPosition(position.x(), position.y(), position.z());
+        }
+        RoomFurnitureUpdateRequest.Rotation rotation = item.rotationQuaternion();
+        if (rotation != null) {
+            placement = placement.withRotation(rotation.x(), rotation.y(), rotation.z(), rotation.w());
+        }
+        if (placement != current && !current.allowsFloorMoveTo(placement)) {
+            throw new InvalidFurniturePlacementException();
+        }
+        return placement;
     }
 
     @Transactional
@@ -194,8 +209,7 @@ public class RoomService {
         if (variantIds.isEmpty()) {
             return List.of();
         }
-        if (variantIds.size() < MIN_FURNITURE_COUNT || variantIds.size() > MAX_FURNITURE_COUNT
-                || new HashSet<>(variantIds).size() != variantIds.size()) {
+        if (new HashSet<>(variantIds).size() != variantIds.size()) {
             throw new InvalidFurnitureSelectionException();
         }
 
@@ -210,7 +224,7 @@ public class RoomService {
         Set<Long> typeIds = new HashSet<>();
         for (FurnitureVariant variant : variants) {
             FurnitureType type = variant.getFurnitureType();
-            if (!typeIds.add(type.getId())) {
+            if (type.getStatus() != CatalogStatus.ACTIVE || !typeIds.add(type.getId())) {
                 throw new InvalidFurnitureSelectionException();
             }
             if (!type.hasConfiguredPlacement()) {
@@ -280,12 +294,9 @@ public class RoomService {
         Set<Long> variantIds = items.stream()
                 .map(RoomFurnitureUpdateRequest.Item::variantId)
                 .collect(Collectors.toSet());
-        long hiddenCount = items.stream().filter(item -> item.hidden()).count();
         if (items.size() != requestedTypeIds.size()
                 || !requestedTypeIds.equals(activeTypeIds)
-                || items.size() != variantIds.size()
-                || items.size() - hiddenCount < MIN_FURNITURE_COUNT
-                || hiddenCount > MAX_HIDDEN_FURNITURE_COUNT) {
+                || items.size() != variantIds.size()) {
             throw new InvalidFurnitureSelectionException();
         }
         return items.stream().collect(Collectors.toMap(

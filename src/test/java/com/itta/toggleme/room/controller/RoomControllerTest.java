@@ -25,12 +25,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -238,11 +241,33 @@ class RoomControllerTest {
     }
 
     @Test
-    void 빈_가구_목록은_한글_검증_메시지로_400을_반환한다() throws Exception {
+    void 켜진_가구가_있으면_빈_가구_목록을_거부한다() throws Exception {
         mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
                         .header("Authorization", bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"furniture\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FURNITURE_SELECTION"));
+    }
+
+    @Test
+    void 켜진_가구가_없으면_빈_가구_목록을_저장한다() throws Exception {
+        jdbcTemplate.update("UPDATE furniture_type SET status = 'INACTIVE'");
+
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"furniture\":[]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 가구_목록을_생략하면_한글_검증_메시지로_400을_반환한다() throws Exception {
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("furniture"))
                 .andExpect(jsonPath("$.errors[0].reason").value("가구 목록은 필수입니다."));
@@ -262,6 +287,157 @@ class RoomControllerTest {
                         .content("{\"furniture\":\"invalid\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
+    }
+
+    @Test
+    void 가구_위치와_회전을_저장하면_조회에_반영되고_크기는_그대로다() throws Exception {
+        saveFirstFurniture(false, MOVED);
+
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].position.x").value(-1.2))
+                .andExpect(jsonPath("$[0].position.y").value(0.0))
+                .andExpect(jsonPath("$[0].position.z").value(1.5))
+                .andExpect(jsonPath("$[0].rotationQuaternion.y").value(0.7071))
+                .andExpect(jsonPath("$[0].rotationQuaternion.w").value(0.7071))
+                .andExpect(jsonPath("$[0].scale.x").value(1.0))
+                .andExpect(jsonPath("$[1].position.x").value(2.0));
+    }
+
+    @Test
+    void 위치와_회전을_보내지_않으면_저장된_값을_유지한다() throws Exception {
+        saveFirstFurniture(false, MOVED);
+
+        saveFirstFurniture(false, "")
+                .andExpect(jsonPath("$[0].position.x").value(-1.2))
+                .andExpect(jsonPath("$[0].rotationQuaternion.y").value(0.7071));
+    }
+
+    @Test
+    void 위치만_보내면_회전은_유지한다() throws Exception {
+        saveFirstFurniture(false, MOVED);
+
+        saveFirstFurniture(false, ",\"position\":{\"x\":0.5,\"y\":0,\"z\":0.5}")
+                .andExpect(jsonPath("$[0].position.x").value(0.5))
+                .andExpect(jsonPath("$[0].rotationQuaternion.y").value(0.7071));
+    }
+
+    @Test
+    void 가구를_숨겼다가_다시_꺼내도_마지막_배치를_유지한다() throws Exception {
+        saveFirstFurniture(false, MOVED);
+        saveFirstFurniture(true, "");
+
+        saveFirstFurniture(false, "")
+                .andExpect(jsonPath("$[0].hidden").value(false))
+                .andExpect(jsonPath("$[0].position.z").value(1.5))
+                .andExpect(jsonPath("$[0].rotationQuaternion.w").value(0.7071));
+    }
+
+    @Test
+    void 다른_회원이_보는_방에도_옮긴_배치가_나온다() throws Exception {
+        saveFirstFurniture(false, MOVED);
+
+        var shared = roomService.getSharedRoom(owner.getId(), false).furniture().getFirst();
+
+        org.assertj.core.api.Assertions.assertThat(shared.position().x()).isEqualTo(-1.2);
+        org.assertj.core.api.Assertions.assertThat(shared.rotationQuaternion().y()).isEqualTo(0.7071);
+    }
+
+    @Test
+    void 온보딩_방은_기본_배치로_만들어진다() throws Exception {
+        saveFirstFurniture(false, MOVED);
+        Member other = saveMember();
+        Long otherRoomId = roomService.createRoomWithAllFurniture(other);
+        Long otherFloorId = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(otherRoomId).getFirst().getId();
+
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", otherRoomId, otherFloorId)
+                        .header("Authorization", bearer(other)))
+                .andExpect(jsonPath("$[0].position.x").value(1.0))
+                .andExpect(jsonPath("$[0].rotationQuaternion.w").value(1.0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            ",\"position\":{\"x\":1}",
+            ",\"position\":{\"x\":101,\"y\":0,\"z\":0}",
+            ",\"position\":{\"x\":0,\"y\":-101,\"z\":0}",
+            ",\"rotationQuaternion\":{\"x\":0,\"y\":0,\"z\":0}",
+            ",\"rotationQuaternion\":{\"x\":0,\"y\":0,\"z\":0,\"w\":0}",
+            ",\"rotationQuaternion\":{\"x\":0,\"y\":2,\"z\":0,\"w\":1}"
+    })
+    void 잘못된_위치나_회전은_400이다(String placement) throws Exception {
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(furnitureJsonWithFirst(false, placement)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            ",\"position\":{\"x\":1,\"y\":-0.5,\"z\":0}",
+            ",\"position\":{\"x\":1,\"y\":2,\"z\":0}",
+            ",\"rotationQuaternion\":{\"x\":0.7071,\"y\":0,\"z\":0,\"w\":0.7071}",
+            ",\"rotationQuaternion\":{\"x\":0,\"y\":0,\"z\":0.7071,\"w\":0.7071}"
+    })
+    void 높이를_바꾸거나_기울이면_400이다(String placement) throws Exception {
+        mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(furnitureJsonWithFirst(false, placement)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_FURNITURE_PLACEMENT"));
+    }
+
+    @Test
+    void 기본_자세가_누워_있는_가구도_세로축으로는_돌릴_수_있다() throws Exception {
+        // 거울의 기본 회전값
+        FurnitureType type = furnitureTypes.get(0);
+        type.configurePlacement(new Placement(1.0, 0.0, 0.0,
+                0.5865176916122437, 0.39496469497680664, -0.5865176320075989, 0.39496466517448425,
+                1.0, 1.0, 1.0), 1);
+        furnitureTypeRepository.saveAndFlush(type);
+
+        // 위 자세를 세로축으로 180도 돌린 값
+        saveFirstFurniture(false, ",\"rotationQuaternion\":{\"x\":-0.5865,\"y\":0.3950,\"z\":-0.5865,\"w\":-0.3950}")
+                .andExpect(jsonPath("$[0].rotationQuaternion.x").value(-0.5865));
+    }
+
+    @Test
+    void 방에_없던_가구를_꺼내면서_위치와_회전을_함께_저장한다() throws Exception {
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$[0].hidden").value(true))
+                .andExpect(jsonPath("$[0].position.x").value(1.0));
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from room_furniture where floor_id = ?", Long.class, floorId)).isZero();
+
+        saveFirstFurniture(false, MOVED);
+
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$[0].hidden").value(false))
+                .andExpect(jsonPath("$[0].position.x").value(-1.2))
+                .andExpect(jsonPath("$[0].rotationQuaternion.y").value(0.7071));
+    }
+
+    private static final String MOVED = ",\"position\":{\"x\":-1.2,\"y\":0,\"z\":1.5}"
+            + ",\"rotationQuaternion\":{\"x\":0,\"y\":0.7071,\"z\":0,\"w\":0.7071}";
+
+    private ResultActions saveFirstFurniture(boolean hidden, String placement) throws Exception {
+        return mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(furnitureJsonWithFirst(hidden, placement)))
+                .andExpect(status().isOk());
+    }
+
+    private String furnitureJsonWithFirst(boolean hidden, String placement) {
+        String plain = ",\"variantId\":" + furnitureVariants.get(0).getId() + ",\"hidden\":false}";
+        return validFurnitureJson().replace(plain, ",\"variantId\":" + furnitureVariants.get(0).getId()
+                + ",\"hidden\":" + hidden + placement + "}");
     }
 
     private Member saveMember() {

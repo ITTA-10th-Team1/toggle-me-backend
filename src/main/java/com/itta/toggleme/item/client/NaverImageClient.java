@@ -1,6 +1,7 @@
 package com.itta.toggleme.item.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -31,16 +32,21 @@ public class NaverImageClient {
     private final RestClient restClient;
 
     @Autowired
-    public NaverImageClient(NaverProperties properties) {
-        this(properties, RestClient.builder().requestFactory(timeoutRequestFactory()));
+    public NaverImageClient(NaverProperties properties, MeterRegistry registry) {
+        this(properties, registry, RestClient.builder().requestFactory(timeoutRequestFactory()));
     }
 
     // 테스트에서 요청 팩토리가 가짜 서버로 바뀐 builder를 받는다
-    NaverImageClient(NaverProperties properties, RestClient.Builder builder) {
+    NaverImageClient(NaverProperties properties, MeterRegistry registry, RestClient.Builder builder) {
         this.restClient = builder
                 .baseUrl(BASE_URL)
                 .defaultHeader("X-NCP-APIGW-API-KEY-ID", properties.clientId() == null ? "" : properties.clientId())
                 .defaultHeader("X-NCP-APIGW-API-KEY", properties.clientSecret() == null ? "" : properties.clientSecret())
+                .requestInterceptor((request, body, execution) -> {
+                    registry.counter("external.api.calls", "provider", "naver", "api", request.getURI().getPath())
+                            .increment();
+                    return execution.execute(request, body);
+                })
                 .build();
     }
 

@@ -18,10 +18,14 @@ services:
       KAKAO_APP_ID: ${KAKAO_APP_ID:?KAKAO_APP_ID 필요}
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      KAKAO_ADMIN_KEY: ${KAKAO_ADMIN_KEY:-}
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY 필요}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
       # 냉장고 AI 추천의 음식 사진 검색. 비어 있으면 추천 사진이 모두 빠진다(서버는 정상 기동)
       NAVER_CLIENT_ID: ${NAVER_CLIENT_ID:-}
       NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET:-}
+      KMA_SERVICE_KEY: ${KMA_SERVICE_KEY:-}
       # 운영 프로필. 메일 설정(MAIL_USERNAME·MAIL_PASSWORD)이 비어 있으면 앱이 기동하지 않는다
       SPRING_PROFILES_ACTIVE: prod
       # 가입·비밀번호 재설정 인증 메일 발송(Gmail SMTP). MAIL_PASSWORD는 Google 앱 비밀번호

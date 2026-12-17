@@ -2,7 +2,6 @@ package com.itta.toggleme.auth.service;
 
 import com.itta.toggleme.auth.domain.EmailVerificationPurpose;
 import com.itta.toggleme.auth.exception.EmailVerificationCodeInvalidException;
-import com.itta.toggleme.global.exception.BusinessException;
 import com.itta.toggleme.member.domain.LocalAccount;
 import com.itta.toggleme.member.domain.MemberStatus;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
@@ -18,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class PasswordResetService {
 
     private final LocalAccountRepository localAccountRepository;
@@ -26,19 +24,19 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
 
-    @Transactional
+    /** 메일 발송이 트랜잭션 밖에서 이뤄지도록 트랜잭션을 걸지 않는다. */
     public void requestCode(String rawEmail) {
         String email = LocalAccount.normalizeEmail(rawEmail);
-        if (findActiveAccount(email) != null) {
+        if (findRegisteredAccount(email) != null) {
             emailVerificationService.issueCode(email, EmailVerificationPurpose.PASSWORD_RESET);
         }
     }
 
-    /** 코드가 틀렸을 때 틀린 횟수를 남겨야 해서 BusinessException이 나도 롤백하지 않는다. 비밀번호 변경은 코드 확인 뒤에만 한다. */
-    @Transactional(noRollbackFor = BusinessException.class)
+    /** 코드가 틀렸을 때 틀린 횟수를 남겨야 해서 코드 틀림에는 롤백하지 않는다. 비밀번호 변경은 코드 확인 뒤에만 한다. */
+    @Transactional(noRollbackFor = EmailVerificationCodeInvalidException.class)
     public void resetPassword(String rawEmail, String code, String newPassword) {
         String email = LocalAccount.normalizeEmail(rawEmail);
-        LocalAccount account = findActiveAccount(email);
+        LocalAccount account = findRegisteredAccount(email);
         if (account == null) {
             // 계정이 없는 이메일도 코드가 틀린 것과 같은 응답을 준다
             throw new EmailVerificationCodeInvalidException();
@@ -51,9 +49,9 @@ public class PasswordResetService {
         tokenService.revokeAll(account.getMember().getId());
     }
 
-    private LocalAccount findActiveAccount(String email) {
+    private LocalAccount findRegisteredAccount(String email) {
         return localAccountRepository.findWithMemberByEmail(email)
-                .filter(account -> account.getMember().getStatus() == MemberStatus.ACTIVE)
+                .filter(account -> account.getMember().getStatus() != MemberStatus.WITHDRAWN)
                 .orElse(null);
     }
 }

@@ -5,11 +5,15 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
+import com.itta.toggleme.image.domain.ImageAnalysis;
+import com.itta.toggleme.image.domain.ImageAnalysisResult;
+import com.itta.toggleme.image.domain.ImageAnalysisResult.FurnitureCandidate;
 import com.itta.toggleme.image.service.ImageAnalysisWorker;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.member.domain.ConsentType;
@@ -20,6 +24,8 @@ import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.util.Set;
+import jakarta.persistence.EntityManager;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +59,9 @@ class ImageAnalysisFurnitureIntegrationTest {
 
     @Autowired
     private FurnitureTypeRepository furnitureTypeRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @MockitoBean
     private ImageService imageService;
@@ -95,6 +104,16 @@ class ImageAnalysisFurnitureIntegrationTest {
     }
 
     @Test
+    void 박스를_분석하면_400을_반환한다() throws Exception {
+        Long boxId = furnitureTypeRepository.findByCode(FurnitureType.BOX_CODE).orElseThrow().getId();
+
+        requestAnalysis(boxId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_UNSUPPORTED"))
+                .andExpect(jsonPath("$.message").value("이 가구는 AI 분석을 하지 않습니다."));
+    }
+
+    @Test
     void 같은_사진을_같은_가구로_다시_요청하면_기존_분석을_돌려준다() throws Exception {
         Number first = analysisId(requestAnalysis(fridgeId));
         Number second = analysisId(requestAnalysis(fridgeId));
@@ -109,6 +128,65 @@ class ImageAnalysisFurnitureIntegrationTest {
         requestAnalysis(mirrorId)
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.analysisId").value(not(fridge.intValue())));
+    }
+
+    @Test
+    void 자동_분석의_후보가_JSON에_저장되고_같은_사진의_요청에_재사용된다() throws Exception {
+        Long id = saveCompletedAnalysis(new ImageAnalysisResult(List.of("#파스타"), List.of(),
+                List.of(new FurnitureCandidate(fridgeId, "fridge", List.of("#파스타"), List.of()))));
+        entityManager.clear();
+
+        requestAnalysis(null)
+                .andExpect(jsonPath("$.analysisId").value(id))
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.result.tags[0]").value("#파스타"))
+                .andExpect(jsonPath("$.result.candidates[0].furnitureTypeId").value(fridgeId))
+                .andExpect(jsonPath("$.result.candidates[0].furnitureCode").value("fridge"))
+                .andExpect(jsonPath("$.result.candidates[0].tags[0]").value("#파스타"))
+                .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
+    }
+
+    @Test
+    void 빈_후보로_완료한_자동_분석도_같은_사진의_요청에_재사용된다() throws Exception {
+        Long id = saveCompletedAnalysis(new ImageAnalysisResult(List.of(), List.of(), List.of()));
+        entityManager.clear();
+
+        requestAnalysis(null)
+                .andExpect(jsonPath("$.analysisId").value(id))
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.result.tags").isEmpty())
+                .andExpect(jsonPath("$.result.searchQueries").isEmpty())
+                .andExpect(jsonPath("$.result.candidates").isEmpty());
+    }
+
+    @Test
+    void 옛_분석은_조회할_수_있고_새_자동_요청에는_후보를_다시_분석한다() throws Exception {
+        Long id = saveCompletedAnalysis(new ImageAnalysisResult(List.of("#파스타"), List.of()));
+        entityManager.createNativeQuery("UPDATE image_analysis SET result = :result WHERE id = :id")
+                .setParameter("result", "{\"tags\":[\"#파스타\"]}")
+                .setParameter("id", id)
+                .executeUpdate();
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/v1/images/analysis/{analysisId}", id)
+                        .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.tags[0]").value("#파스타"))
+                .andExpect(jsonPath("$.result.candidates").isEmpty());
+
+        requestAnalysis(null)
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.analysisId").value(not(id.intValue())))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    private Long saveCompletedAnalysis(ImageAnalysisResult result) {
+        ImageAnalysis analysis = ImageAnalysis.request(entityManager.getReference(Member.class, memberId),
+                IMAGE_KEY, null);
+        analysis.complete(result);
+        entityManager.persist(analysis);
+        entityManager.flush();
+        return analysis.getId();
     }
 
     private Number analysisId(ResultActions result) throws Exception {

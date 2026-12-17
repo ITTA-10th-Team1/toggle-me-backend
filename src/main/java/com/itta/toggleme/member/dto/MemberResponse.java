@@ -12,6 +12,7 @@ public record MemberResponse(
         boolean profileCompleted,
         OnboardingStep onboardingStep,
         boolean tutorialCompleted,
+        boolean guest,
         List<ConsentType> missingConsents,
         boolean aiPhotoConsented
 ) {
@@ -23,6 +24,7 @@ public record MemberResponse(
                 member.isProfileCompleted(),
                 member.getOnboardingStep(),
                 member.isTutorialCompleted(),
+                member.isGuest(),
                 missingConsents,
                 aiPhotoConsented
         );

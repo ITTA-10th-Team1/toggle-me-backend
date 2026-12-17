@@ -26,6 +26,7 @@ import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.member.service.ConsentService;
+import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
@@ -45,6 +46,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -53,6 +56,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -132,6 +136,39 @@ class ItemControllerTest {
     }
 
     @Test
+    void 사진_보기_URL을_발급하지_못하면_기록하지_않는다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        given(imageService.createViewUrl(key)).willAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            throw new IllegalStateException("보기 URL 발급 실패");
+        });
+
+        create(member, key, placedTypeIds.get(1), null).andExpect(status().isInternalServerError());
+
+        assertThat(itemRepository.existsByImageKey(key)).isFalse();
+    }
+
+    @Test
+    void 공개_여부를_생략하면_공개로_저장한다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+
+        mockMvc.perform(post("/api/v1/items")
+                        .header("Authorization", bearer(member))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageKey\":\"%s\",\"furnitureTypeId\":%d}".formatted(key, placedTypeIds.get(1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.visibility").value("PUBLIC"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(itemRepository.findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
+                member.getId(), placedTypeIds.get(1), TODAY))
+                .singleElement().extracting(Item::getVisibility).isEqualTo(ItemVisibility.PUBLIC);
+    }
+
+    @Test
     void 방에_없는_가구에는_기록할_수_없다() throws Exception {
         Member member = saveMemberWithRoom(false);
 
@@ -159,16 +196,25 @@ class ItemControllerTest {
         }
     }
 
-    @Test
-    void 냉장고는_하루_10장까지_기록할_수_있다() throws Exception {
-        Member member = saveMemberWithRoom(true);
+    @ParameterizedTest
+    @ValueSource(strings = {"fridge", "vanity"})
+    void 냉장고와_화장대는_하루_10장까지_기록할_수_있다(String code) throws Exception {
+        FurnitureType type = furnitureTypeRepository.findByCode(code).orElseThrow();
+        FurnitureVariant variant = furnitureVariantRepository
+                .findFirstByFurnitureTypeIdAndStatusOrderById(type.getId(), CatalogStatus.ACTIVE)
+                .orElseThrow();
+        Member member = memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
+        roomService.createDefaultRoom(member, List.of(variant.getId()), RoomVisibility.SOCIAL_ON);
+
         for (int i = 0; i < 10; i++) {
-            create(member, imageKey(member), fridgeTypeId, null)
+            create(member, imageKey(member), type.getId(), null)
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.recordedOn").value(TODAY.toString()));
         }
 
-        create(member, imageKey(member), fridgeTypeId, null)
+        create(member, imageKey(member), type.getId(), null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
     }
@@ -289,13 +335,13 @@ class ItemControllerTest {
     }
 
     @Test
-    void 가구_종류와_공개_여부가_없으면_400을_반환한다() throws Exception {
+    void 가구_종류가_없으면_400을_반환한다() throws Exception {
         Member member = saveMemberWithRoom(false);
 
         mockMvc.perform(post("/api/v1/items")
                         .header("Authorization", bearer(member))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"imageKey\":\"%s\"}".formatted(imageKey(member))))
+                        .content("{\"imageKey\":\"%s\",\"visibility\":\"PUBLIC\"}".formatted(imageKey(member))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT_VALUE"));
     }

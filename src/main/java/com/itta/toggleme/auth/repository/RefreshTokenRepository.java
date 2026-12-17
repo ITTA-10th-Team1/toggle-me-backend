@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
@@ -32,4 +34,15 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
             where rt.member.id = :memberId and rt.revokedAt is null
             """)
     int revokeAllActiveByMemberId(Long memberId, Instant now);
+
+    /** 만료 시각이 기준보다 앞선 토큰을 최대 limit개 지우고 지운 개수를 돌려준다. */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "delete from refresh_token where expires_at < :cutoff limit :limit", nativeQuery = true)
+    int deleteExpiredBefore(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
+    // 회원 탈퇴
+    @Modifying
+    @Query("delete from RefreshToken rt where rt.member.id = :memberId")
+    void deleteAllByMemberId(@Param("memberId") Long memberId);
 }

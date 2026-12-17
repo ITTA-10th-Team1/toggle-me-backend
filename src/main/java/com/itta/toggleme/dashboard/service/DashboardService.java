@@ -48,7 +48,7 @@ public class DashboardService {
                 days,
                 new DashboardResponse.Summary(
                         // 탈퇴 회원은 빼고 센다. 일별 신규 가입 수는 이후 탈퇴 여부와 상관없이 가입한 날에 센다
-                        memberRepository.countByStatus(MemberStatus.ACTIVE),
+                        memberRepository.countByStatusNot(MemberStatus.WITHDRAWN),
                         roomRepository.count(),
                         itemRepository.count(),
                         followRepository.count()
@@ -63,10 +63,11 @@ public class DashboardService {
     }
 
     private DashboardResponse.Funnel funnel(Instant from) {
-        List<Long> recordedDays = itemRepository.countRecordedDaysPerMemberJoinedSince(from, MemberStatus.ACTIVE);
+        List<Long> recordedDays = itemRepository.countRecordedDaysPerMemberJoinedSince(from, MemberStatus.WITHDRAWN);
         return new DashboardResponse.Funnel(
-                memberRepository.countByStatusAndCreatedAtGreaterThanEqual(MemberStatus.ACTIVE, from),
-                memberRepository.countByStatusAndProfileCompletedTrueAndCreatedAtGreaterThanEqual(MemberStatus.ACTIVE, from),
+                memberRepository.countByStatusNotAndCreatedAtGreaterThanEqual(MemberStatus.WITHDRAWN, from),
+                memberRepository.countByStatusNotAndProfileCompletedTrueAndCreatedAtGreaterThanEqual(
+                        MemberStatus.WITHDRAWN, from),
                 recordedDays.size(),
                 recordedDays.stream().filter(days -> days >= 2).count()
         );

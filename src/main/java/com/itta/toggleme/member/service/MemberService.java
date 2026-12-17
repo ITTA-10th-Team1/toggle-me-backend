@@ -1,5 +1,6 @@
 package com.itta.toggleme.member.service;
 
+import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.dto.HandleUnavailableReason;
 import com.itta.toggleme.member.dto.MemberResponse;
@@ -7,6 +8,7 @@ import com.itta.toggleme.member.exception.HandleAlreadyExistsException;
 import com.itta.toggleme.member.exception.HandleInvalidException;
 import com.itta.toggleme.member.exception.HandleReservedException;
 import com.itta.toggleme.member.exception.HandleGenerationFailedException;
+import com.itta.toggleme.member.exception.GuestOnlyException;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.exception.MemberOnboardingAlreadyCompletedException;
 import com.itta.toggleme.member.exception.MemberOnboardingRequiredException;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberService {
 
     private static final String DEFAULT_NICKNAME = "토글러";
+    private static final String GUEST_NICKNAME = "게스트";
     private static final int NICKNAME_MAX_LENGTH = 30;
     private static final String HANDLE_PREFIX = "user_";
     private static final String HANDLE_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -42,11 +45,42 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final RoomService roomService;
     private final ConsentService consentService;
+    private final DisallowedWordFilter disallowedWordFilter;
     private final SecureRandom random = new SecureRandom();
 
     @Transactional
     public Member register(String nickname) {
-        Member member = Member.create(generateUniqueHandle(), normalizeNickname(nickname));
+        String normalizedNickname = normalizeNickname(nickname);
+        disallowedWordFilter.validate(normalizedNickname);
+        return saveNewMember(normalizedNickname);
+    }
+
+    @Transactional
+    public Member registerSocial(String nickname) {
+        String normalizedNickname = normalizeNickname(nickname);
+        String safeNickname = disallowedWordFilter.containsDisallowedWord(normalizedNickname)
+                ? DEFAULT_NICKNAME : normalizedNickname;
+        return saveNewMember(safeNickname);
+    }
+
+    @Transactional
+    public Member registerGuest() {
+        return memberRepository.save(Member.createGuest(generateUniqueHandle(), GUEST_NICKNAME));
+    }
+
+    /** 게스트의 계정 전환 때 쓴다. 회원 행을 잠가 동시 전환·탈퇴와 섞이지 않게 하고, 게스트가 아니면 거부한다. */
+    @Transactional
+    public Member lockGuest(Long memberId) {
+        Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        member.requireNotSuspended();
+        if (!member.isGuest()) {
+            throw new GuestOnlyException();
+        }
+        return member;
+    }
+
+    private Member saveNewMember(String nickname) {
+        Member member = Member.create(generateUniqueHandle(), nickname);
         return memberRepository.save(member);
     }
 
@@ -103,6 +137,8 @@ public class MemberService {
             throw new MemberOnboardingAlreadyCompletedException();
         }
         String handle = normalizeHandle(rawHandle);
+        disallowedWordFilter.validate(handle);
+        disallowedWordFilter.validate(rawNickname);
         HandleUnavailableReason reason = handleReason(handle);
         if (reason == HandleUnavailableReason.INVALID_FORMAT) {
             throw new HandleInvalidException();

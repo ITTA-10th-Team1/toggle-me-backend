@@ -4,10 +4,12 @@ import com.itta.toggleme.member.domain.ConsentType;
 import com.itta.toggleme.member.dto.ConsentAgreeRequest;
 import com.itta.toggleme.member.dto.OnboardingResponse;
 import com.itta.toggleme.member.dto.HandleAvailabilityResponse;
+import com.itta.toggleme.member.dto.MemberDeleteRequest;
 import com.itta.toggleme.member.dto.MemberResponse;
 import com.itta.toggleme.member.dto.MemberProfileUpdateRequest;
 import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.service.MemberService;
+import com.itta.toggleme.member.service.MemberWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,6 +35,7 @@ public class MemberController {
 
     private final MemberService memberService;
     private final ConsentService consentService;
+    private final MemberWithdrawalService memberWithdrawalService;
 
     @Operation(summary = "고유 ID 사용 가능 여부 확인")
     @GetMapping("/handle-availability")
@@ -90,5 +93,17 @@ public class MemberController {
     public ResponseEntity<OnboardingResponse> completeOnboarding(@AuthenticationPrincipal Jwt jwt) {
         Long roomId = memberService.completeOnboarding(Long.valueOf(jwt.getSubject()));
         return ResponseEntity.ok(new OnboardingResponse(roomId));
+    }
+
+    @Operation(summary = "회원 탈퇴", description = "회원과 기록·방·팔로우·사진을 모두 지운다. "
+            + "본인 확인: 아이디·비밀번호 계정은 password, 카카오 계정은 다시 로그인해 받은 kakaoAccessToken"
+            + "(웹은 kakaoCode+redirectUri). 확인에 실패하면 400 WITHDRAWAL_REAUTH_FAILED")
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> withdraw(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody(required = false) MemberDeleteRequest request
+    ) {
+        memberWithdrawalService.withdraw(Long.valueOf(jwt.getSubject()), request);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -69,4 +69,8 @@ public class RoomFurniture extends BaseTimeEntity {
         this.variant = variant;
         this.active = !hidden;
     }
+
+    public void relocate(Placement placement) {
+        this.placement = placement;
+    }
 }

@@ -148,7 +148,6 @@ class OnboardingConcurrencyIntegrationTest {
         roomStyleIds.add(roomStyleRepository.save(
                 RoomStyle.create(RoomStyleType.FLOOR, "테스트 바닥", "test/floor/" + suffix)).getId());
 
-        // 운영 기준 데이터(거울·냉장고)와 합쳐 켜진 가구가 최대 5개를 넘지 않게 2개만 더한다
         for (int i = 0; i < 2; i++) {
             FurnitureType type = FurnitureType.create("TEST_" + suffix + "_" + i, "테스트 가구 " + i, i);
             type.configurePlacement(Placement.at(i, 0, 0), i);
