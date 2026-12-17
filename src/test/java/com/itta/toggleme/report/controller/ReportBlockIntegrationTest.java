@@ -252,6 +252,17 @@ class ReportBlockIntegrationTest {
     }
 
     @Test
+    void 신고에는_신고당한_회원_번호가_남는다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        Member second = member(true);
+        reportItem(viewer, itemId, "SPAM").andExpect(status().isNoContent());
+        reportMember(second, owner, "OTHER").andExpect(status().isNoContent());
+
+        assertThat(targetMemberId(viewer)).isEqualTo(owner.getId());
+        assertThat(targetMemberId(second)).isEqualTo(owner.getId());
+    }
+
+    @Test
     void 관리자_신고_목록은_사진과_링크_각각의_이미지를_보여준다() throws Exception {
         long photoId = createItem("PUBLIC");
         YouTubeLink link = YouTubeLink.parse("https://youtu.be/dQw4w9WgXcQ");
@@ -565,6 +576,11 @@ class ReportBlockIntegrationTest {
 
     private long reportId(Member reporter) {
         return jdbc.queryForObject("select id from report where reporter_id = ?", Long.class, reporter.getId());
+    }
+
+    private Long targetMemberId(Member reporter) {
+        return jdbc.queryForObject("select target_member_id from report where reporter_id = ?",
+                Long.class, reporter.getId());
     }
 
     private String reportStatus(long reportId) {

@@ -229,6 +229,32 @@ class MemberWithdrawalIntegrationTest {
     }
 
     @Test
+    void 탈퇴하면_그_회원을_대상으로_한_신고에만_탈퇴_시각을_남긴다() throws Exception {
+        Member member = localMember();
+        Member reporter = createMember("신고자");
+        Member bystander = createMember("상관없는 회원");
+        Long id = member.getId();
+        Long reporterId = reporter.getId();
+        // 기록 신고의 기록 번호는 이미 지워진 기록이어도 된다. 대상 회원 번호로 찾는다
+        jdbcTemplate.update("""
+                insert into report (reporter_id, target_type, target_id, target_member_id, reason, status,
+                                    created_at, updated_at)
+                values (?, 'MEMBER', ?, ?, 'OTHER', 'PENDING', utc_timestamp(6), utc_timestamp(6)),
+                       (?, 'ITEM', 999999999, ?, 'SPAM', 'HIDDEN', utc_timestamp(6), utc_timestamp(6)),
+                       (?, 'MEMBER', ?, ?, 'OTHER', 'PENDING', utc_timestamp(6), utc_timestamp(6))
+                """, reporterId, id, id, reporterId, id, reporterId, bystander.getId(), bystander.getId());
+
+        commitFixtures();
+        mockMvc.perform(withdraw(member, "{\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(count("select count(*) from report where target_member_id = ? and target_withdrawn_at is not null",
+                id)).isEqualTo(2);
+        assertThat(count("select count(*) from report where target_member_id = ? and target_withdrawn_at is null",
+                bystander.getId())).isOne();
+    }
+
+    @Test
     void 비밀번호가_틀리거나_없으면_400이고_아무것도_지우지_않는다() throws Exception {
         Member member = localMember();
         commitFixtures();

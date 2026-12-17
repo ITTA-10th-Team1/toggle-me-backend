@@ -54,7 +54,7 @@ public class ReportService {
             Member target = memberRepository.findById(targetId).orElseThrow(MemberNotFoundException::new);
             if (!alreadyReported(reporterId, request, targetId)) {
                 visibleMemberService.requireVisible(reporterId, target);
-                save(reporterId, targetId, request);
+                save(reporterId, targetId, targetId, request);
             }
         } else {
             createItemReport(reporterId, request);
@@ -79,7 +79,7 @@ public class ReportService {
             throw new ItemNotFoundException();
         }
 
-        save(reporterId, itemId, request);
+        save(reporterId, itemId, item.getMember().getId(), request);
         if (request.reason() == ReportReason.CHILD_SAFETY) {
             item.hide(ItemHiddenReason.CHILD_SAFETY);
         } else if (hasAutoHideThreshold(itemId)) {
@@ -102,11 +102,12 @@ public class ReportService {
         }
     }
 
-    private void save(Long reporterId, Long targetId, ReportCreateRequest request) {
+    private void save(Long reporterId, Long targetId, Long targetMemberId, ReportCreateRequest request) {
         Member reporter = memberRepository.getReferenceById(reporterId);
         try {
             reportRepository.saveAndFlush(
-                    Report.submit(reporter, request.targetType(), targetId, request.reason(), request.detail()));
+                    Report.submit(reporter, request.targetType(), targetId, targetMemberId,
+                            request.reason(), request.detail()));
         } catch (DataIntegrityViolationException e) {
             String message = e.getMostSpecificCause().getMessage();
             if (message != null && message.contains(UNIQUE_REPORT)) {
