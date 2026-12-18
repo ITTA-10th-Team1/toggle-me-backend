@@ -59,24 +59,30 @@ public class NaverImageClient {
 
     // 결과 중 첫 번째 썸네일 주소. 검색 결과가 없으면 비어 있다
     public Optional<String> findImageUrl(String query) {
+        return searchImages(query, 5).stream().map(ImageResult::thumbnail).findFirst();
+    }
+
+    /** 이미지 검색 결과(https 썸네일이 있는 것만)의 제목과 썸네일. 제목의 강조 태그(&lt;b&gt;)는 뗀다. 결과가 없으면 빈 목록이다. */
+    public List<ImageResult> searchImages(String query, int display) {
         try {
             // 응답이 JSON인데 Content-Type이 text/plain이라 자동 변환이 거부한다. 문자열로 받아 직접 읽는다
             String body = restClient.get()
                     .uri(uri -> uri.path("/search/v1/image")
                             .queryParam("query", "{query}")
-                            .queryParam("display", 5)
+                            .queryParam("display", display)
                             .queryParam("filter", "large")
                             .build(query))
                     .retrieve()
                     .body(String.class);
             SearchResponse response = body == null ? null : JSON_MAPPER.readValue(body, SearchResponse.class);
             if (response == null || response.items() == null) {
-                return Optional.empty();
+                return List.of();
             }
             return response.items().stream()
-                    .map(Item::thumbnail)
-                    .filter(url -> url != null && url.startsWith("https://"))
-                    .findFirst();
+                    .filter(item -> item.thumbnail() != null && item.thumbnail().startsWith("https://"))
+                    .map(item -> new ImageResult(
+                            item.title() == null ? "" : item.title().replaceAll("<[^>]*>", ""), item.thumbnail()))
+                    .toList();
         } catch (RuntimeException e) {
             // 검색어는 로그에 남기지 않는다
             log.warn("Naver image search failed: {}", e.getClass().getSimpleName());
@@ -89,6 +95,9 @@ public class NaverImageClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Item(String thumbnail) {
+    record Item(String title, String thumbnail) {
+    }
+
+    public record ImageResult(String title, String thumbnail) {
     }
 }

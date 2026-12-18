@@ -239,7 +239,7 @@ public class ItemService {
         List<String> tags = itemTagRepository.findAllByItemIdOrderByPosition(item.getId()).stream()
                 .map(ItemTag::getName)
                 .toList();
-        return new ItemRecommendationSource(item.getFurnitureType().getCode(), tags);
+        return new ItemRecommendationSource(item.getFurnitureType().getCode(), tags, item.getImageKey() == null);
     }
 
     // 메모·공개 여부만 바꾼다. 등록일·사진·카테고리·태그는 바꾸지 않는다

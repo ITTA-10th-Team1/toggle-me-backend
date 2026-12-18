@@ -5,8 +5,11 @@ import com.itta.toggleme.item.client.KakaoBookSearchException;
 import com.itta.toggleme.item.client.NaverImageClient;
 import com.itta.toggleme.item.client.NaverSearchException;
 import com.itta.toggleme.item.dto.BookRecommendationResponse;
+import com.itta.toggleme.item.dto.ContentRecommendationResponse;
+import com.itta.toggleme.item.dto.CosmeticRecommendationResponse;
 import com.itta.toggleme.item.dto.FoodRecommendationResponse;
 import com.itta.toggleme.item.dto.RecommendationResponse;
+import com.itta.toggleme.item.dto.ShoppingRecommendationResponse;
 import com.itta.toggleme.item.exception.ItemRecommendationFailedException;
 import com.itta.toggleme.item.exception.ItemRecommendationTagRequiredException;
 import com.itta.toggleme.item.exception.ItemRecommendationUnsupportedException;
@@ -21,12 +24,16 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
  * 기록 상세의 "추천" 버튼. 가구마다 방식이 다르다.
+ * 거울은 태그로 AI가 쇼핑몰 검색어를 만든다(링크는 앱이 만든다).
+ * TV(사진 기록만)와 화장대는 AI가 비슷한 작품·제품 이름을 고르고, 이미지 검색 결과의 제목에 그 이름이 들어 있을 때만
+ * 그 사진을 붙인다(AI가 지어낸 이름은 제목이 맞는 결과가 없어 빠진다). 상자는 추천하지 않는다.
  * 냉장고는 기록의 태그로 AI가 비슷한 음식을 고르고 음식마다 네이버 이미지 검색으로 사진을 붙인다.
  * 책장은 AI가 비슷한 책 제목을 고르고 제목마다 카카오 책 제목 검색(동시 호출)으로 표지와 링크를 붙인다.
  * 결과는 저장하지 않는다(누를 때마다 새로 만든다). 외부 호출이 길어서 DB 트랜잭션을 잡지 않는다.
@@ -38,6 +45,11 @@ public class ItemRecommendationService {
 
     private static final String FRIDGE_CODE = "fridge";
     private static final String BOOKSHELF_CODE = "bookshelf";
+    private static final String MIRROR_CODE = "mirror";
+    private static final String TV_CODE = "tv";
+    private static final String VANITY_CODE = "vanity";
+    // 제목 확인에 쓸 이미지 검색 결과 수. 첫 결과가 엉뚱해도 뒤의 맞는 결과를 찾을 수 있게 넉넉히 받는다
+    private static final int IMAGE_SEARCH_SIZE = 10;
     // 책 제목마다 넉넉히 받아 그중 표지가 있는 첫 책을 쓴다(표지 없는 책을 거르고도 결과가 비지 않게)
     private static final int BOOK_SEARCH_SIZE = 5;
     private static final int MIN_TITLE_LENGTH = 2;
@@ -45,14 +57,18 @@ public class ItemRecommendationService {
     private final ItemService itemService;
     private final FoodRecommender foodRecommender;
     private final BookRecommender bookRecommender;
+    private final SimilarItemRecommender similarItemRecommender;
     private final NaverImageClient naverImageClient;
     private final KakaoBookClient kakaoBookClient;
     private final ItemRecommendationLimiter limiter;
 
     public List<RecommendationResponse> recommend(Long memberId, Long itemId) {
         ItemRecommendationSource source = itemService.getRecommendationSource(memberId, itemId);
-        boolean fridge = FRIDGE_CODE.equals(source.furnitureCode());
-        if (!fridge && !BOOKSHELF_CODE.equals(source.furnitureCode())) {
+        String code = source.furnitureCode();
+        // TV는 링크로 기록한 것을 뺀다(사진 기록만)
+        boolean supported = FRIDGE_CODE.equals(code) || BOOKSHELF_CODE.equals(code) || MIRROR_CODE.equals(code)
+                || VANITY_CODE.equals(code) || (TV_CODE.equals(code) && !source.linkRecord());
+        if (!supported) {
             throw new ItemRecommendationUnsupportedException();
         }
         if (source.tags().isEmpty()) {
@@ -61,19 +77,19 @@ public class ItemRecommendationService {
         LocalDate acquiredOn = limiter.acquire(memberId);
         List<RecommendationResponse> result;
         try {
-            if (!fridge) {
-                List<String> titles = bookRecommender.recommend(source.tags());
-                if (titles.isEmpty()) {
-                    throw new IllegalStateException("empty recommendation");
-                }
-                result = List.copyOf(findBooks(titles));
-            } else {
-                List<String> foods = foodRecommender.recommend(source.tags());
-                if (foods.isEmpty()) {
-                    throw new IllegalStateException("empty recommendation");
-                }
-                result = List.copyOf(findImages(foods));
-            }
+            result = switch (code) {
+                case BOOKSHELF_CODE -> List.copyOf(findBooks(requireNames(bookRecommender.recommend(source.tags()))));
+                case FRIDGE_CODE -> List.copyOf(findImages(requireNames(foodRecommender.recommend(source.tags()))));
+                case MIRROR_CODE -> requireNames(
+                                similarItemRecommender.recommend(SimilarItemRecommender.Kind.MIRROR_SHOPPING, source.tags()))
+                        .stream().<RecommendationResponse>map(ShoppingRecommendationResponse::new).toList();
+                case TV_CODE -> findVerifiedImages(
+                        requireNames(similarItemRecommender.recommend(SimilarItemRecommender.Kind.TV_CONTENT, source.tags())),
+                        " 포스터", ContentRecommendationResponse::new);
+                default -> findVerifiedImages(
+                        requireNames(similarItemRecommender.recommend(SimilarItemRecommender.Kind.COSMETIC, source.tags())),
+                        "", CosmeticRecommendationResponse::new);
+            };
         } catch (RuntimeException e) {
             // 장애로 실패한 경우에만 횟수를 돌려준다(요청을 시작한 날짜 기준). 결과가 비어 있는 것은 장애가 아니라서 돌려주지 않는다.
             // 비었을 때도 돌려주면 Gemini와 카카오를 횟수 제한 없이 부를 수 있다
@@ -82,6 +98,42 @@ public class ItemRecommendationService {
             throw new ItemRecommendationFailedException();
         }
         return result;
+    }
+
+    private static List<String> requireNames(List<String> names) {
+        if (names.isEmpty()) {
+            throw new IllegalStateException("empty recommendation");
+        }
+        return names;
+    }
+
+    // 이름마다 이미지를 검색해, 결과 제목에 그 이름이 들어 있는 첫 사진만 붙인다. 맞는 결과가 없는 이름(AI가 지어낸 것)은 뺀다.
+    // 일부 검색만 장애로 실패하면 나머지를 보여 주고, 모든 검색이 장애로 실패하면 실패로 알린다
+    private List<RecommendationResponse> findVerifiedImages(
+            List<String> names, String querySuffix, BiFunction<String, String, RecommendationResponse> factory
+    ) {
+        List<RecommendationResponse> found = new ArrayList<>();
+        int failures = 0;
+        for (String name : names) {
+            try {
+                naverImageClient.searchImages(name + querySuffix, IMAGE_SEARCH_SIZE).stream()
+                        .filter(image -> containsTitle(image.title(), name))
+                        .findFirst()
+                        .ifPresent(image -> found.add(factory.apply(name, image.thumbnail())));
+            } catch (NaverSearchException e) {
+                failures++;
+            }
+        }
+        if (failures == names.size()) {
+            throw new IllegalStateException("all image searches failed");
+        }
+        return List.copyOf(found);
+    }
+
+    // 띄어쓰기·기호·대소문자는 무시한다. 2자 미만의 이름은 아무 제목에나 들어 있어 확인하지 않는다
+    private static boolean containsTitle(String imageTitle, String wanted) {
+        String normalizedWanted = normalizeTitle(wanted);
+        return normalizedWanted.length() >= MIN_TITLE_LENGTH && normalizeTitle(imageTitle).contains(normalizedWanted);
     }
 
     // AI가 고른 책 제목마다 카카오 책 제목 검색 결과 중 제목이 맞는 첫 책(표지가 있는 책)을 붙이고, 같은 책(링크 기준)은 한 번만 담는다.
