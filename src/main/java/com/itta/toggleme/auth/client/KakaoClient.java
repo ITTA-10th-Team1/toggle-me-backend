@@ -6,16 +6,19 @@ import com.itta.toggleme.auth.exception.KakaoApiException;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Objects;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
+@Slf4j
 @Component
 @EnableConfigurationProperties(KakaoProperties.class)
 public class KakaoClient {
@@ -65,7 +68,7 @@ public class KakaoClient {
 
     private <T> T get(String uri, String kakaoAccessToken, Class<T> responseType) {
         try {
-            T body = restClient.get()
+            ResponseEntity<T> result = restClient.get()
                     .uri(uri)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + kakaoAccessToken)
                     .retrieve()
@@ -73,14 +76,18 @@ public class KakaoClient {
                         throw new InvalidKakaoTokenException();
                     })
                     .onStatus(HttpStatusCode::isError, (request, response) -> {
+                        KakaoErrorResponse.logFailure(log, "user info", response.getStatusCode().value(), response);
                         throw new KakaoApiException();
                     })
-                    .body(responseType);
+                    .toEntity(responseType);
+            T body = result.getBody();
             if (body == null) {
+                log.warn("Kakao user info failed status={}", result.getStatusCode().value());
                 throw new KakaoApiException();
             }
             return body;
-        } catch (ResourceAccessException e) {
+        } catch (RestClientException e) {
+            log.warn("Kakao user info failed exception={}", e.getClass().getSimpleName());
             throw new KakaoApiException();
         }
     }

@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -61,9 +62,11 @@ public class KakaoUnlinkClient {
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(form)
                     .retrieve()
+                    .onStatus(HttpStatusCode::isError, (request, response) ->
+                            KakaoErrorResponse.logFailure(log, "unlink", response.getStatusCode().value(), response))
                     .toBodilessEntity();
         } catch (RestClientException e) {
-            log.warn("Kakao unlink failed: {}", e.getClass().getSimpleName());
+            log.warn("Kakao unlink failed exception={}", e.getClass().getSimpleName());
         }
     }
 }
