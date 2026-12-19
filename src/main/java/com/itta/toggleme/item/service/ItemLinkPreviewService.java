@@ -8,6 +8,7 @@ import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient.OEmbedResponse;
 import com.itta.toggleme.item.domain.YouTubeLink;
 import com.itta.toggleme.item.dto.ItemLinkPreviewResponse;
+import com.itta.toggleme.item.exception.ItemLinkAgeRestrictedException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -62,6 +63,10 @@ public class ItemLinkPreviewService {
         if (metadata == null) {
             return new ItemLinkPreviewResponse(link.url(), null, null, link.thumbnailUrl(), List.of());
         }
+        // Data API가 연령 제한으로 판단한 영상은 Gemini 태그 추천 전에 차단한다.
+        if (metadata.ageRestricted()) {
+            throw new ItemLinkAgeRestrictedException();
+        }
         return new ItemLinkPreviewResponse(link.url(), metadata.title(), metadata.channelTitle(), link.thumbnailUrl(),
                 recommendTags(metadata));
     }
@@ -72,7 +77,9 @@ public class ItemLinkPreviewService {
             return snippet;
         }
         OEmbedResponse metadata = youTubeOEmbedClient.findMetadata(link.url());
-        return metadata == null ? null : new VideoSnippet(metadata.title(), metadata.channel(), null, List.of());
+        return metadata == null
+                ? null
+                : new VideoSnippet(metadata.title(), metadata.channel(), null, List.of(), false);
     }
 
     private List<String> recommendTags(VideoSnippet metadata) {
