@@ -43,7 +43,8 @@ public class ItemController {
     private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 선택, 태그 0~3개)")
+    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 선택, 태그 0~3개)",
+            description = "TV 기록에 붙이는 유튜브 링크가 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
             @AuthenticationPrincipal Jwt jwt,
@@ -53,7 +54,8 @@ public class ItemController {
                 .body(itemService.create(memberId(jwt), request));
     }
 
-    @Operation(summary = "TV 유튜브 링크 미리보기와 태그 추천 (회원당 하루 30회)")
+    @Operation(summary = "TV 유튜브 링크 미리보기와 태그 추천 (회원당 하루 30회)",
+            description = "유튜브 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping("/link-preview")
     public ResponseEntity<ItemLinkPreviewResponse> previewLink(
             @AuthenticationPrincipal Jwt jwt,

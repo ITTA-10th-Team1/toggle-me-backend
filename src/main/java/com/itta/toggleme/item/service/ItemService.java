@@ -3,6 +3,8 @@ package com.itta.toggleme.item.service;
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.item.client.YouTubeDataClient;
+import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemSort;
@@ -16,6 +18,7 @@ import com.itta.toggleme.item.dto.ItemUpdateRequest;
 import com.itta.toggleme.item.exception.ItemDailyLimitExceededException;
 import com.itta.toggleme.item.exception.ItemFurnitureNotSelectedException;
 import com.itta.toggleme.item.exception.ItemImageInvalidException;
+import com.itta.toggleme.item.exception.ItemLinkAgeRestrictedException;
 import com.itta.toggleme.item.exception.ItemLinkNotAllowedException;
 import com.itta.toggleme.item.exception.ItemMediaInvalidException;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
@@ -61,6 +64,7 @@ public class ItemService {
     // 앱 사용자 기준 날짜. 해외 사용자를 받게 되면 기기 시간대를 함께 받는다
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
     private static final int MAX_TAG_LENGTH = 20;
+    private static final int MAX_LINK_TITLE_LENGTH = 200;
     private static final int ROOM_ITEMS_PAGE_SIZE = 20;
 
     private final ItemRepository itemRepository;
@@ -70,6 +74,7 @@ public class ItemService {
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
     private final ImageAnalysisRepository imageAnalysisRepository;
+    private final YouTubeDataClient youTubeDataClient;
     private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate outsideTransaction;
@@ -84,6 +89,7 @@ public class ItemService {
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
             ImageAnalysisRepository imageAnalysisRepository,
+            YouTubeDataClient youTubeDataClient,
             YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
             DisallowedWordFilter disallowedWordFilter,
@@ -96,6 +102,7 @@ public class ItemService {
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
         this.imageAnalysisRepository = imageAnalysisRepository;
+        this.youTubeDataClient = youTubeDataClient;
         this.youTubeOEmbedClient = youTubeOEmbedClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction = new TransactionTemplate(transactionManager);
@@ -152,8 +159,8 @@ public class ItemService {
             if (!imageService.isUploadedBy(memberId, imageKey)) {
                 throw new ItemImageInvalidException();
             }
+            String title = link == null ? null : resolveLinkTitle(link);
             String imageUrl = imageService.createViewUrl(imageKey);
-            String title = link == null ? null : youTubeOEmbedClient.findTitle(link.url());
             return new RecordMedia(link, title, imageUrl);
         });
         Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
@@ -202,6 +209,27 @@ public class ItemService {
         if (imageKey != null && itemRepository.existsByImageKey(imageKey)) {
             throw new ItemImageInvalidException();
         }
+    }
+
+    // Data API로 연령 제한 여부와 제목을 확인한다. Data API를 쓸 수 없으면 통과시키고 oEmbed 제목으로 대체한다.
+    private String resolveLinkTitle(YouTubeLink link) {
+        VideoSnippet snippet = youTubeDataClient.findSnippet(link.videoId());
+        if (snippet != null) {
+            if (snippet.ageRestricted()) {
+                throw new ItemLinkAgeRestrictedException();
+            }
+            if (StringUtils.hasText(snippet.title())) {
+                return truncateLinkTitle(snippet.title());
+            }
+        }
+        return youTubeOEmbedClient.findTitle(link.url());
+    }
+
+    private static String truncateLinkTitle(String title) {
+        int length = title.codePointCount(0, title.length());
+        return length <= MAX_LINK_TITLE_LENGTH
+                ? title
+                : title.substring(0, title.offsetByCodePoints(0, MAX_LINK_TITLE_LENGTH));
     }
 
     private record RecordMedia(YouTubeLink link, String title, String imageUrl) {
