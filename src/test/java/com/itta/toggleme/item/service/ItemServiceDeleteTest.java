@@ -13,7 +13,6 @@ import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageCleanupService;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
-import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
@@ -50,7 +49,6 @@ class ItemServiceDeleteTest {
             new ImageCleanupService(memberRepository, itemRepository, imageService, transactionManager),
             mock(ImageAnalysisRepository.class),
             mock(YouTubeDataClient.class),
-            mock(YouTubeOEmbedClient.class),
             transactionManager,
             mock(DisallowedWordFilter.class),
             List.of()

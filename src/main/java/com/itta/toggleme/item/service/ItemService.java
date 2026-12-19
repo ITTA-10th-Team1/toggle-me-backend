@@ -6,7 +6,6 @@ import com.itta.toggleme.image.service.ImageCleanupService;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
 import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
-import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemSort;
 import com.itta.toggleme.item.domain.ItemTag;
@@ -61,7 +60,6 @@ public class ItemService {
     // 앱 사용자 기준 날짜. 해외 사용자를 받게 되면 기기 시간대를 함께 받는다
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
     private static final int MAX_TAG_LENGTH = 20;
-    private static final int MAX_LINK_TITLE_LENGTH = 200;
     private static final int ROOM_ITEMS_PAGE_SIZE = 20;
 
     private final ItemRepository itemRepository;
@@ -73,7 +71,6 @@ public class ItemService {
     private final ImageCleanupService imageCleanupService;
     private final ImageAnalysisRepository imageAnalysisRepository;
     private final YouTubeDataClient youTubeDataClient;
-    private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate outsideTransaction;
     private final DisallowedWordFilter disallowedWordFilter;
@@ -89,7 +86,6 @@ public class ItemService {
             ImageCleanupService imageCleanupService,
             ImageAnalysisRepository imageAnalysisRepository,
             YouTubeDataClient youTubeDataClient,
-            YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
             DisallowedWordFilter disallowedWordFilter,
             List<ItemRecordHandler> handlers
@@ -103,7 +99,6 @@ public class ItemService {
         this.imageCleanupService = imageCleanupService;
         this.imageAnalysisRepository = imageAnalysisRepository;
         this.youTubeDataClient = youTubeDataClient;
-        this.youTubeOEmbedClient = youTubeOEmbedClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction.setPropagationBehavior(TransactionTemplate.PROPAGATION_NOT_SUPPORTED);
@@ -159,9 +154,11 @@ public class ItemService {
             if (!imageService.isUploadedBy(memberId, imageKey)) {
                 throw new ItemImageInvalidException();
             }
-            String title = link == null ? null : resolveLinkTitle(link);
+            if (link != null) {
+                requireAllowedLink(link);
+            }
             String imageUrl = imageService.createViewUrl(imageKey);
-            return new RecordMedia(link, title, imageUrl);
+            return new RecordMedia(link, imageUrl);
         });
         Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
         return ItemResponse.from(item, media.imageUrl(), tagNames);
@@ -188,7 +185,7 @@ public class ItemService {
         ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
         Item item = Item.record(member, furnitureType, recordedOn, imageKey, request.memo(), visibility);
         if (media.link() != null) {
-            item.attachYouTubeLink(media.link(), media.title());
+            item.attachYouTubeLink(media.link(), null);
         }
         item = itemRepository.save(item);
         for (int position = 0; position < tagNames.size(); position++) {
@@ -216,28 +213,16 @@ public class ItemService {
         }
     }
 
-    // Data API로 연령 제한 여부와 제목을 확인한다. Data API를 쓸 수 없으면 통과시키고 oEmbed 제목으로 대체한다.
-    private String resolveLinkTitle(YouTubeLink link) {
+    // Data API로 연령 제한 여부를 확인한다. YouTube API 정책(III.E.4)상 영상 제목은 DB에 저장하지 않는다.
+    // Data API를 쓸 수 없으면 판단할 수 없으므로 통과시킨다.
+    private void requireAllowedLink(YouTubeLink link) {
         VideoSnippet snippet = youTubeDataClient.findSnippet(link.videoId());
-        if (snippet != null) {
-            if (snippet.ageRestricted()) {
-                throw new ItemLinkAgeRestrictedException();
-            }
-            if (StringUtils.hasText(snippet.title())) {
-                return truncateLinkTitle(snippet.title());
-            }
+        if (snippet != null && snippet.ageRestricted()) {
+            throw new ItemLinkAgeRestrictedException();
         }
-        return youTubeOEmbedClient.findTitle(link.url());
     }
 
-    private static String truncateLinkTitle(String title) {
-        int length = title.codePointCount(0, title.length());
-        return length <= MAX_LINK_TITLE_LENGTH
-                ? title
-                : title.substring(0, title.offsetByCodePoints(0, MAX_LINK_TITLE_LENGTH));
-    }
-
-    private record RecordMedia(YouTubeLink link, String title, String imageUrl) {
+    private record RecordMedia(YouTubeLink link, String imageUrl) {
     }
 
     // 그날 기록한 아이템. 가구가 방에 켜져 있는지는 보지 않는다(방에서 뺀 뒤에도 기록은 볼 수 있다)

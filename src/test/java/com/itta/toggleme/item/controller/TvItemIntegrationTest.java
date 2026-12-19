@@ -146,7 +146,7 @@ class TvItemIntegrationTest {
         String created = create(tvId, photoFields(imageKey) + LINK_FIELDS + ",\"tags\":[\" #영상 \"]")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.tags[0]").value("영상"))
                 .andExpect(jsonPath("$.analysisId").value(nullValue()))
@@ -156,13 +156,13 @@ class TvItemIntegrationTest {
         Item item = itemRepository.findById(id.longValue()).orElseThrow();
         assertThat(item.getImageKey()).isEqualTo(imageKey);
         assertThat(item.getLinkUrl()).isEqualTo(CANONICAL_LINK);
-        assertThat(item.getLinkTitle()).isEqualTo(TITLE);
+        assertThat(item.getLinkTitle()).isNull();
         assertThat(item.getLinkThumbnailUrl()).isEqualTo(THUMBNAIL);
         mockMvc.perform(get("/api/v1/items/{id}", id).header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.analysisId").value(analysisId));
         verify(imageService).isUploadedBy(member.getId(), imageKey);
         verify(youTubeDataClient).findSnippet(VIDEO_ID);
@@ -170,22 +170,18 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void Data_API가_실패하면_oEmbed_제목으로_저장한다() throws Exception {
+    void Data_API가_실패해도_제목_없이_사진과_링크를_저장한다() throws Exception {
         String imageKey = uploadedPhoto();
         given(youTubeDataClient.findSnippet(VIDEO_ID)).willReturn(null);
-        given(youTubeOEmbedClient.findTitle(CANONICAL_LINK)).willAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return TITLE;
-        });
 
         create(tvId, photoFields(imageKey) + LINK_FIELDS)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.imageUrl").value("https://view/" + imageKey));
 
         verify(youTubeDataClient).findSnippet(VIDEO_ID);
-        verify(youTubeOEmbedClient).findTitle(CANONICAL_LINK);
+        verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
@@ -358,7 +354,8 @@ class TvItemIntegrationTest {
         create(tvId, photoFields("images/test.jpg") + LINK_FIELDS)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
-        verify(youTubeOEmbedClient, times(9)).findTitle(CANONICAL_LINK);
+        verify(youTubeDataClient, times(9)).findSnippet(VIDEO_ID);
+        verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
