@@ -103,7 +103,8 @@ public class ItemController {
         return ResponseEntity.ok(itemService.getFeed(memberId(jwt), furnitureTypeId, sort, cursor));
     }
 
-    @Operation(summary = "기록 상세 조회 (본인 기록)")
+    @Operation(summary = "기록 상세 조회 (본인 기록)",
+            description = "analysisId는 이 기록 사진의 완료된 AI 분석 번호로 POST /api/v1/images/analysis/{analysisId}/reports에 쓴다. 분석이 없거나 링크 기록이면 null")
     @GetMapping("/{itemId}")
     public ResponseEntity<ItemResponse> getDetail(@AuthenticationPrincipal Jwt jwt, @PathVariable Long itemId) {
         return ResponseEntity.ok(itemService.getDetail(memberId(jwt), itemId));

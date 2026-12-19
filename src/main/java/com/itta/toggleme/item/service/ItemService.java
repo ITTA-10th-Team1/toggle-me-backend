@@ -1,6 +1,7 @@
 package com.itta.toggleme.item.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
+import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
@@ -67,6 +68,7 @@ public class ItemService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
+    private final ImageAnalysisRepository imageAnalysisRepository;
     private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate outsideTransaction;
@@ -80,6 +82,7 @@ public class ItemService {
             FurnitureTypeRepository furnitureTypeRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
+            ImageAnalysisRepository imageAnalysisRepository,
             YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
             DisallowedWordFilter disallowedWordFilter,
@@ -91,6 +94,7 @@ public class ItemService {
         this.furnitureTypeRepository = furnitureTypeRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
+        this.imageAnalysisRepository = imageAnalysisRepository;
         this.youTubeOEmbedClient = youTubeOEmbedClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction = new TransactionTemplate(transactionManager);
@@ -230,7 +234,18 @@ public class ItemService {
     }
 
     public ItemResponse getDetail(Long memberId, Long itemId) {
-        return toResponses(List.of(findMyItem(memberId, itemId))).getFirst();
+        Item item = findMyItem(memberId, itemId);
+        return toResponses(List.of(item)).getFirst().withAnalysisId(findAnalysisId(memberId, item));
+    }
+
+    // 기록 사진에 대한 AI 분석 번호. 앱이 AI 추천 결과를 신고할 때 쓴다. 링크 기록이거나 분석이 없으면 null
+    private Long findAnalysisId(Long memberId, Item item) {
+        if (item.getImageKey() == null) {
+            return null;
+        }
+        return imageAnalysisRepository.findCompletedIdsForItem(
+                        memberId, item.getImageKey(), item.getFurnitureType().getId(), Limit.of(1))
+                .stream().findFirst().orElse(null);
     }
 
     // AI 추천용으로 본인 기록의 가구와 태그만 읽는다(트랜잭션은 여기서 끝난다)
