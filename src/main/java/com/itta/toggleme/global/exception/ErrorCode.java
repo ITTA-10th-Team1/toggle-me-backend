@@ -89,7 +89,7 @@ public enum ErrorCode {
     // item
     ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "아이템을 찾을 수 없습니다."),
     ITEM_IMAGE_INVALID(HttpStatus.BAD_REQUEST, "사용할 수 없는 이미지입니다."),
-    ITEM_MEDIA_INVALID(HttpStatus.BAD_REQUEST, "사진이나 유튜브 링크 중 하나만 입력해 주세요."),
+    ITEM_MEDIA_INVALID(HttpStatus.BAD_REQUEST, "사진을 올려 주세요."),
     ITEM_LINK_INVALID(HttpStatus.BAD_REQUEST, "유튜브 영상 링크만 기록할 수 있어요."),
     ITEM_LINK_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "유튜브 링크는 TV에만 기록할 수 있어요."),
     ITEM_LINK_PREVIEW_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 링크 미리보기 횟수를 모두 사용했습니다."),
