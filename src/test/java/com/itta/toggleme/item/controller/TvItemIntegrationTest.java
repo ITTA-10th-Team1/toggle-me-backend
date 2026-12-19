@@ -162,9 +162,9 @@ class TvItemIntegrationTest {
                 furnitureTypeRepository.findById(tvId).orElseThrow());
         analysis.complete(new ImageAnalysisResult(List.of("영상"), List.of()));
         Long analysisId = imageAnalysisRepository.saveAndFlush(analysis).getId();
-        given(youTubeOEmbedClient.findTitle(CANONICAL_LINK)).willAnswer(call -> {
+        given(youTubeDataClient.findSnippet(VIDEO_ID)).willAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return TITLE;
+            return new VideoSnippet(TITLE, CHANNEL, null, List.of(), false);
         });
 
         String created = create(tvId, photoFields(imageKey) + LINK_FIELDS + ",\"tags\":[\" #영상 \"]")
@@ -189,7 +189,44 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.linkTitle").value(TITLE))
                 .andExpect(jsonPath("$.analysisId").value(analysisId));
         verify(imageService).isUploadedBy(member.getId(), imageKey);
-        verifyNoInteractions(youTubeDataClient);
+        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verifyNoInteractions(youTubeOEmbedClient);
+    }
+
+    @Test
+    void Data_API가_실패하면_oEmbed_제목으로_저장한다() throws Exception {
+        String imageKey = uploadedPhoto();
+        given(youTubeDataClient.findSnippet(VIDEO_ID)).willReturn(null);
+        given(youTubeOEmbedClient.findTitle(CANONICAL_LINK)).willAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return TITLE;
+        });
+
+        create(tvId, photoFields(imageKey) + LINK_FIELDS)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
+                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.imageUrl").value("https://view/" + imageKey));
+
+        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verify(youTubeOEmbedClient).findTitle(CANONICAL_LINK);
+    }
+
+    @Test
+    void 사진과_연령_제한_링크는_저장하지_않는다() throws Exception {
+        String imageKey = uploadedPhoto();
+        long before = itemRepository.count();
+        given(youTubeDataClient.findSnippet(VIDEO_ID))
+                .willReturn(new VideoSnippet(TITLE, CHANNEL, null, List.of(), true));
+
+        create(tvId, photoFields(imageKey) + LINK_FIELDS)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_AGE_RESTRICTED"))
+                .andExpect(jsonPath("$.message").value("연령 제한이 있는 영상은 기록할 수 없어요."));
+
+        assertThat(itemRepository.count()).isEqualTo(before);
+        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
@@ -293,7 +330,7 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ITEM_IMAGE_INVALID"));
 
         verify(imageService).isUploadedBy(member.getId(), imageKey);
-        verifyNoInteractions(youTubeOEmbedClient);
+        verifyNoInteractions(youTubeDataClient, youTubeOEmbedClient);
     }
 
     @ParameterizedTest
@@ -459,7 +496,7 @@ class TvItemIntegrationTest {
         String overflow = "#제외될해시태그";
         List<String> uploaderTags = IntStream.rangeClosed(1, 11).mapToObj(i -> "업로더-" + i).toList();
         given(youTubeDataClient.findSnippet(VIDEO_ID))
-                .willReturn(new VideoSnippet("???", CHANNEL, prefix + overflow, uploaderTags));
+                .willReturn(new VideoSnippet("???", CHANNEL, prefix + overflow, uploaderTags, false));
         given(gemini.getOptions()).willReturn(ChatOptions.builder().build());
         given(gemini.call(any(Prompt.class))).willAnswer(call -> {
             Prompt prompt = call.getArgument(0);
@@ -485,6 +522,20 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.uploaderTags").doesNotHaveJsonPath());
 
         verifyNoInteractions(youTubeOEmbedClient);
+    }
+
+    @Test
+    void 연령_제한_영상은_링크_미리보기에서_거부하고_Gemini를_호출하지_않는다() throws Exception {
+        given(youTubeDataClient.findSnippet(VIDEO_ID))
+                .willReturn(new VideoSnippet(TITLE, CHANNEL, "설명", List.of("태그"), true));
+
+        preview(bearer, LINK)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_AGE_RESTRICTED"))
+                .andExpect(jsonPath("$.message").value("연령 제한이 있는 영상은 기록할 수 없어요."));
+
+        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verifyNoInteractions(youTubeOEmbedClient, gemini);
     }
 
     @Test

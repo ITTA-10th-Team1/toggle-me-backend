@@ -3,6 +3,7 @@ package com.itta.toggleme.member.dto;
 import com.itta.toggleme.member.domain.ConsentType;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.OnboardingStep;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,6 +22,8 @@ public record MemberResponse(
         Instant createdAt,
         LoginType loginType,
         String email,
+        @Schema(description = "프로필 사진 보기 URL (30분 만료, 사진이 없으면 null)", nullable = true)
+        String profileImageUrl,
         List<ConsentType> missingConsents,
         boolean aiPhotoConsented
 ) {
@@ -28,6 +31,7 @@ public record MemberResponse(
             Member member,
             LoginType loginType,
             String email,
+            String profileImageUrl,
             List<ConsentType> missingConsents,
             boolean aiPhotoConsented
     ) {
@@ -42,6 +46,7 @@ public record MemberResponse(
                 member.getCreatedAt(),
                 loginType,
                 email,
+                profileImageUrl,
                 missingConsents,
                 aiPhotoConsented
         );

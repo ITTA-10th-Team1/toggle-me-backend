@@ -333,9 +333,12 @@ class MemberWithdrawalIntegrationTest {
     void 커밋한_뒤에만_사진과_카카오_연결을_정리한다() throws Exception {
         String kakaoId = randomSuffix();
         Member member = kakaoMember(kakaoId);
+        String profileKey = "images/" + member.getId() + "/profile.jpg";
+        member.changeProfileImage(profileKey);
         given(kakaoClient.getUserInfo(anyString())).willAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            assertThat(count("select count(*) from member where id = ?", member.getId())).isOne();
+            assertThat(jdbcTemplate.queryForObject("select profile_object_key from member where id = ?",
+                    String.class, member.getId())).isEqualTo(profileKey);
             return new KakaoUserInfo(kakaoId, "닉네임");
         });
         doAnswer(invocation -> {
@@ -354,6 +357,7 @@ class MemberWithdrawalIntegrationTest {
                 .andExpect(status().isNoContent());
 
         verify(imageService).deleteAllUploadedBy(member.getId());
+        verify(imageService, never()).delete(profileKey);
         verify(kakaoUnlinkClient).unlink(kakaoId);
     }
 
