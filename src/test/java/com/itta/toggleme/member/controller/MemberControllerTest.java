@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.LocalAccount;
 import com.itta.toggleme.member.domain.SocialAccount;
@@ -15,6 +16,7 @@ import com.itta.toggleme.member.domain.SocialProvider;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.member.repository.SocialAccountRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
@@ -55,6 +57,9 @@ class MemberControllerTest {
     private MemberRepository memberRepository;
 
     @Autowired
+    private ConsentService consentService;
+
+    @Autowired
     private RoomRepository roomRepository;
 
     @Autowired
@@ -83,6 +88,7 @@ class MemberControllerTest {
         roomStyleRepository.save(RoomStyle.create(RoomStyleType.FLOOR, "기본 바닥", "room/floor/default.glb"));
         member = memberRepository.save(Member.create("user_" + randomSuffix(), "토글러"));
         member.updateProfile("member_" + randomSuffix(), "토글러");
+        ConsentFixtures.agreeRequired(consentService, member.getId());
     }
 
     @Test
@@ -181,7 +187,9 @@ class MemberControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.createdAt").isString())
                 .andExpect(jsonPath("$.loginType").value("LOCAL"))
-                .andExpect(jsonPath("$.email").value(suffix + "@example.com"));
+                .andExpect(jsonPath("$.email").value(suffix + "@example.com"))
+                .andExpect(jsonPath("$.missingConsents").isEmpty())
+                .andExpect(jsonPath("$.aiPhotoConsented").value(false));
     }
 
     @Test
@@ -380,6 +388,7 @@ class MemberControllerTest {
     @Test
     void 프로필을_저장하지_않으면_가구_온보딩은_409다() throws Exception {
         Member incomplete = memberRepository.save(Member.create("user_" + randomSuffix(), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, incomplete.getId());
         mockMvc.perform(post("/api/v1/members/onboarding")
                         .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(incomplete.getId())))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MEMBER_PROFILE_REQUIRED"));

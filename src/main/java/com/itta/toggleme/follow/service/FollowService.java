@@ -4,6 +4,7 @@ import com.itta.toggleme.follow.dto.FollowMemberResponse;
 import com.itta.toggleme.follow.dto.MemberProfileResponse;
 import com.itta.toggleme.follow.exception.SelfFollowException;
 import com.itta.toggleme.follow.repository.FollowRepository;
+import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
@@ -26,6 +27,7 @@ public class FollowService {
     private final MemberRepository memberRepository;
     private final FollowRepository followRepository;
     private final VisibleMemberService visibleMemberService;
+    private final ImageService imageService;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void follow(Long memberId, String handle) {
@@ -50,6 +52,7 @@ public class FollowService {
     public MemberProfileResponse getProfile(Long memberId, String handle) {
         Member target = visibleMemberService.find(memberId, handle);
         Long targetId = target.getId();
+        String imageKey = target.getProfileObjectKey();
         return new MemberProfileResponse(
                 targetId,
                 target.getHandle(),
@@ -57,7 +60,8 @@ public class FollowService {
                 followRepository.countFollowers(targetId, memberId),
                 followRepository.countFollowing(targetId, memberId),
                 followRepository.existsByFollowerIdAndFolloweeId(memberId, targetId),
-                visibleMemberService.isRoomPublic(targetId)
+                visibleMemberService.isRoomPublic(targetId),
+                imageKey == null ? null : imageService.createViewUrl(imageKey)
         );
     }
 

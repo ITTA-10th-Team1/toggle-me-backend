@@ -5,8 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.jayway.jsonpath.JsonPath;
 import com.itta.toggleme.global.security.JwtTokenProvider;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
@@ -49,6 +51,7 @@ class OnboardingConcurrencyIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @Autowired private MemberRepository memberRepository;
+    @Autowired private ConsentService consentService;
     @Autowired private FurnitureTypeRepository furnitureTypeRepository;
     @Autowired private FurnitureVariantRepository furnitureVariantRepository;
     @Autowired private RoomStyleRepository roomStyleRepository;
@@ -138,6 +141,7 @@ class OnboardingConcurrencyIntegrationTest {
         Member member = Member.create("user_" + suffix.substring(0, 8), "테스트");
         member.updateProfile("race_" + suffix.substring(0, 12), "테스트");
         memberId = memberRepository.save(member).getId();
+        ConsentFixtures.agreeRequired(consentService, memberId);
 
         roomStyleIds.add(roomStyleRepository.save(
                 RoomStyle.create(RoomStyleType.WALL, "테스트 벽", "test/wall/" + suffix)).getId());

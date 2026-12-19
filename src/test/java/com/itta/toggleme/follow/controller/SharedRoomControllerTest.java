@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
@@ -52,6 +54,9 @@ class SharedRoomControllerTest {
     private MemberRepository memberRepository;
 
     @Autowired
+    private ConsentService consentService;
+
+    @Autowired
     private RoomRepository roomRepository;
 
     @Autowired
@@ -83,6 +88,7 @@ class SharedRoomControllerTest {
         given(imageService.isUploadedBy(anyLong(), anyString())).willReturn(true);
         given(imageService.createViewUrl(anyString())).willAnswer(call -> "https://view/" + call.getArgument(0));
         owner = saveMemberWithRoom(RoomVisibility.SOCIAL_ON);
+        ConsentFixtures.agreeRequired(consentService, owner.getId());
         viewer = saveMemberWithRoom(RoomVisibility.SOCIAL_ON);
     }
 

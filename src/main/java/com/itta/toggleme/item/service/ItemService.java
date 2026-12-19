@@ -2,10 +2,10 @@ package com.itta.toggleme.item.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.image.service.ImageCleanupService;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
 import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
-import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemSort;
 import com.itta.toggleme.item.domain.ItemTag;
@@ -29,6 +29,7 @@ import com.itta.toggleme.item.service.handler.ItemRecordHandler;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.RoomStatus;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
@@ -44,19 +45,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 // 모든 가구의 아이템 등록·조회·수정·삭제가 거치는 곳. 가구별 규칙은 ItemRecordHandler로 분기한다
-@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class ItemService {
@@ -64,7 +61,6 @@ public class ItemService {
     // 앱 사용자 기준 날짜. 해외 사용자를 받게 되면 기기 시간대를 함께 받는다
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
     private static final int MAX_TAG_LENGTH = 20;
-    private static final int MAX_LINK_TITLE_LENGTH = 200;
     private static final int ROOM_ITEMS_PAGE_SIZE = 20;
 
     private final ItemRepository itemRepository;
@@ -73,9 +69,10 @@ public class ItemService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
+    private final ImageCleanupService imageCleanupService;
     private final ImageAnalysisRepository imageAnalysisRepository;
+    private final ConsentService consentService;
     private final YouTubeDataClient youTubeDataClient;
-    private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate outsideTransaction;
     private final DisallowedWordFilter disallowedWordFilter;
@@ -88,9 +85,10 @@ public class ItemService {
             FurnitureTypeRepository furnitureTypeRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
+            ImageCleanupService imageCleanupService,
             ImageAnalysisRepository imageAnalysisRepository,
+            ConsentService consentService,
             YouTubeDataClient youTubeDataClient,
-            YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
             DisallowedWordFilter disallowedWordFilter,
             List<ItemRecordHandler> handlers
@@ -101,9 +99,10 @@ public class ItemService {
         this.furnitureTypeRepository = furnitureTypeRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
+        this.imageCleanupService = imageCleanupService;
         this.imageAnalysisRepository = imageAnalysisRepository;
+        this.consentService = consentService;
         this.youTubeDataClient = youTubeDataClient;
-        this.youTubeOEmbedClient = youTubeOEmbedClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction.setPropagationBehavior(TransactionTemplate.PROPAGATION_NOT_SUPPORTED);
@@ -150,6 +149,8 @@ public class ItemService {
         if (!memberRepository.existsById(memberId)) {
             throw new MemberNotFoundException();
         }
+        // 동의하지 않은 회원의 요청으로 외부를 호출하지 않게 먼저 본다. 저장 직전 잠금 뒤에 한 번 더 확인한다
+        consentService.requireRequired(memberId);
         requireRecordableFurniture(memberId, request.furnitureTypeId(), linkUrl != null, LocalDate.now(SERVICE_ZONE));
         requireUnusedImage(imageKey);
         YouTubeLink link = linkUrl == null ? null : YouTubeLink.parse(linkUrl);
@@ -159,9 +160,11 @@ public class ItemService {
             if (!imageService.isUploadedBy(memberId, imageKey)) {
                 throw new ItemImageInvalidException();
             }
-            String title = link == null ? null : resolveLinkTitle(link);
+            if (link != null) {
+                requireAllowedLink(link);
+            }
             String imageUrl = imageService.createViewUrl(imageKey);
-            return new RecordMedia(link, title, imageUrl);
+            return new RecordMedia(link, imageUrl);
         });
         Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
         return ItemResponse.from(item, media.imageUrl(), tagNames);
@@ -170,6 +173,7 @@ public class ItemService {
     private Item record(Long memberId, ItemCreateRequest request, RecordMedia media, List<String> tagNames) {
         // 외부 호출 중 조건이 바뀌었을 수 있으므로 회원 행을 잠그고 다시 확인한다.
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        consentService.requireRequired(memberId);
         LocalDate recordedOn = LocalDate.now(SERVICE_ZONE);
         FurnitureType furnitureType = requireRecordableFurniture(
                 memberId, request.furnitureTypeId(), media.link() != null, recordedOn);
@@ -177,13 +181,18 @@ public class ItemService {
         if (handler != null) {
             handler.validate(memberId, furnitureType, request);
         }
-        requireUnusedImage(request.imageKey());
+        String imageKey = request.imageKey();
+        if (imageKey.equals(member.getProfileObjectKey())) {
+            throw new ItemImageInvalidException();
+        }
+        requireUnusedImage(imageKey);
+        // ponytail: S3 확인 뒤 옛 프로필 키가 삭제될 수 있다. 필요하면 정리 예정 키를 DB에 표시해 재사용을 막는다.
 
         // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
         ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
-        Item item = Item.record(member, furnitureType, recordedOn, request.imageKey(), request.memo(), visibility);
+        Item item = Item.record(member, furnitureType, recordedOn, imageKey, request.memo(), visibility);
         if (media.link() != null) {
-            item.attachYouTubeLink(media.link(), media.title());
+            item.attachYouTubeLink(media.link(), null);
         }
         item = itemRepository.save(item);
         for (int position = 0; position < tagNames.size(); position++) {
@@ -211,28 +220,16 @@ public class ItemService {
         }
     }
 
-    // Data API로 연령 제한 여부와 제목을 확인한다. Data API를 쓸 수 없으면 통과시키고 oEmbed 제목으로 대체한다.
-    private String resolveLinkTitle(YouTubeLink link) {
+    // Data API로 연령 제한 여부를 확인한다. YouTube API 정책(III.E.4)상 영상 제목은 DB에 저장하지 않는다.
+    // Data API를 쓸 수 없으면 판단할 수 없으므로 통과시킨다.
+    private void requireAllowedLink(YouTubeLink link) {
         VideoSnippet snippet = youTubeDataClient.findSnippet(link.videoId());
-        if (snippet != null) {
-            if (snippet.ageRestricted()) {
-                throw new ItemLinkAgeRestrictedException();
-            }
-            if (StringUtils.hasText(snippet.title())) {
-                return truncateLinkTitle(snippet.title());
-            }
+        if (snippet != null && snippet.ageRestricted()) {
+            throw new ItemLinkAgeRestrictedException();
         }
-        return youTubeOEmbedClient.findTitle(link.url());
     }
 
-    private static String truncateLinkTitle(String title) {
-        int length = title.codePointCount(0, title.length());
-        return length <= MAX_LINK_TITLE_LENGTH
-                ? title
-                : title.substring(0, title.offsetByCodePoints(0, MAX_LINK_TITLE_LENGTH));
-    }
-
-    private record RecordMedia(YouTubeLink link, String title, String imageUrl) {
+    private record RecordMedia(YouTubeLink link, String imageUrl) {
     }
 
     // 그날 기록한 아이템. 가구가 방에 켜져 있는지는 보지 않는다(방에서 뺀 뒤에도 기록은 볼 수 있다)
@@ -300,23 +297,7 @@ public class ItemService {
     public void delete(Long memberId, Long itemId) {
         Item item = findMyItem(memberId, itemId);
         itemRepository.delete(item);
-        // DB 삭제가 확정된 뒤에 S3 파일을 지운다. 롤백되면 사진은 남는다
-        String imageKey = item.getImageKey();
-        if (imageKey == null) {
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // DB는 이미 지워졌으므로 S3 삭제가 실패해도 오류로 응답하지 않는다(앱이 재시도하면 404가 된다).
-                // 사진 키는 로그에 남기지 않는다
-                try {
-                    imageService.delete(imageKey);
-                } catch (RuntimeException e) {
-                    log.warn("Item image delete failed: {}", e.getClass().getSimpleName());
-                }
-            }
-        });
+        imageCleanupService.deleteIfUnusedAfterCommit(memberId, item.getImageKey());
     }
 
     // 방에 켜진 가구에 기록한다. 박스를 방에 둘 때 이 예외를 지운다

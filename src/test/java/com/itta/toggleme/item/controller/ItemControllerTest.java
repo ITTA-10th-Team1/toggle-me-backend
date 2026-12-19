@@ -25,8 +25,10 @@ import com.itta.toggleme.item.repository.ItemTagRepository;
 import com.itta.toggleme.item.service.FoodRecommender;
 import jakarta.persistence.EntityManager;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
@@ -74,6 +76,9 @@ class ItemControllerTest {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private ConsentService consentService;
 
     @Autowired
     private RoomStyleRepository roomStyleRepository;
@@ -206,6 +211,7 @@ class ItemControllerTest {
                 .orElseThrow();
         Member member = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         roomService.createDefaultRoom(member, List.of(variant.getId()), RoomVisibility.SOCIAL_ON);
 
         for (int i = 0; i < 10; i++) {
@@ -720,6 +726,7 @@ class ItemControllerTest {
     private Member saveMemberWithRoom(boolean withFridge) {
         String handle = "user_" + UUID.randomUUID().toString().substring(0, 8);
         Member member = memberRepository.save(Member.create(handle, "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         List<Long> variantIds = new ArrayList<>(placedVariantIds);
         if (withFridge) {
             variantIds.set(0, fridgeVariantId);

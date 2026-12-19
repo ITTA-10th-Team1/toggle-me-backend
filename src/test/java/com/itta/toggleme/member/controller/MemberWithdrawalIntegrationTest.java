@@ -36,7 +36,9 @@ import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
 import com.itta.toggleme.member.domain.LocalAccount;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.domain.SocialAccount;
 import com.itta.toggleme.member.domain.SocialProvider;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
@@ -83,6 +85,9 @@ class MemberWithdrawalIntegrationTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private ConsentService consentService;
+
     @Autowired
     private MemberService memberService;
     @Autowired
@@ -160,6 +165,7 @@ class MemberWithdrawalIntegrationTest {
         Member member = localMember();
         String email = localAccountRepository.findByMemberId(member.getId()).orElseThrow().getEmail();
         member.updateProfile("member_" + randomSuffix(), "토글러");
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         memberService.completeOnboarding(member.getId());
         Item item = itemRepository.save(Item.record(member, furnitureTypeRepository.findByCode("fridge").orElseThrow(),
                 LocalDate.now(), "images/" + member.getId() + "/a.jpg", "메모", ItemVisibility.PUBLIC));
@@ -187,6 +193,7 @@ class MemberWithdrawalIntegrationTest {
         Long id = member.getId();
         assertThat(count("select count(*) from member where id = ?", id)).isZero();
         assertThat(count("select count(*) from local_account where member_id = ?", id)).isZero();
+        assertThat(count("select count(*) from member_consent where member_id = ?", id)).isZero();
         assertThat(count("select count(*) from email_verification where email = ?", email)).isZero();
         assertThat(count("select count(*) from refresh_token where member_id = ?", id)).isZero();
         assertThat(count("select count(*) from item where member_id = ?", id)).isZero();
@@ -326,9 +333,12 @@ class MemberWithdrawalIntegrationTest {
     void 커밋한_뒤에만_사진과_카카오_연결을_정리한다() throws Exception {
         String kakaoId = randomSuffix();
         Member member = kakaoMember(kakaoId);
+        String profileKey = "images/" + member.getId() + "/profile.jpg";
+        member.changeProfileImage(profileKey);
         given(kakaoClient.getUserInfo(anyString())).willAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            assertThat(count("select count(*) from member where id = ?", member.getId())).isOne();
+            assertThat(jdbcTemplate.queryForObject("select profile_object_key from member where id = ?",
+                    String.class, member.getId())).isEqualTo(profileKey);
             return new KakaoUserInfo(kakaoId, "닉네임");
         });
         doAnswer(invocation -> {
@@ -347,6 +357,7 @@ class MemberWithdrawalIntegrationTest {
                 .andExpect(status().isNoContent());
 
         verify(imageService).deleteAllUploadedBy(member.getId());
+        verify(imageService, never()).delete(profileKey);
         verify(kakaoUnlinkClient).unlink(kakaoId);
     }
 
