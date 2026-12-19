@@ -2,7 +2,13 @@ package com.itta.toggleme.member.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.domain.LocalAccount;
+import com.itta.toggleme.member.domain.SocialProvider;
 import com.itta.toggleme.member.dto.HandleUnavailableReason;
+import com.itta.toggleme.member.dto.LoginType;
+import com.itta.toggleme.member.dto.MemberResponse;
+import com.itta.toggleme.member.repository.LocalAccountRepository;
+import com.itta.toggleme.member.repository.SocialAccountRepository;
 import com.itta.toggleme.member.exception.HandleAlreadyExistsException;
 import com.itta.toggleme.member.exception.HandleInvalidException;
 import com.itta.toggleme.member.exception.HandleReservedException;
@@ -16,6 +22,7 @@ import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.service.RoomService;
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,6 +49,8 @@ public class MemberService {
     );
 
     private final MemberRepository memberRepository;
+    private final LocalAccountRepository localAccountRepository;
+    private final SocialAccountRepository socialAccountRepository;
     private final RoomService roomService;
     private final DisallowedWordFilter disallowedWordFilter;
     private final SecureRandom random = new SecureRandom();
@@ -107,6 +116,40 @@ public class MemberService {
 
     public Member getMember(Long memberId) {
         return memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
+    }
+
+    /** 본인에게만 내려주는 응답이다. 이메일이 들어 있으므로 다른 회원 조회에 쓰지 않는다. */
+    public MemberResponse toMyResponse(Member member) {
+        if (member.isGuest()) {
+            return MemberResponse.of(member, LoginType.GUEST, null);
+        }
+        Optional<LocalAccount> localAccount = localAccountRepository.findByMemberId(member.getId());
+        if (localAccount.isPresent()) {
+            return MemberResponse.of(member, LoginType.LOCAL, localAccount.get().getEmail());
+        }
+        LoginType loginType = socialAccountRepository.findAllByMemberId(member.getId()).stream()
+                .findFirst()
+                .map(account -> toLoginType(account.getProvider()))
+                .orElse(null);
+        return MemberResponse.of(member, loginType, null);
+    }
+
+    private LoginType toLoginType(SocialProvider provider) {
+        return switch (provider) {
+            case KAKAO -> LoginType.KAKAO;
+            case GOOGLE -> LoginType.GOOGLE;
+        };
+    }
+
+    /** 닉네임만 바꾼다. 온보딩 단계와 상관없이 되고, 닉네임은 중복을 허용한다. */
+    @Transactional
+    public Member updateNickname(Long memberId, String rawNickname) {
+        Member member = getMember(memberId);
+        member.requireNotSuspended();
+        String nickname = rawNickname.strip();
+        disallowedWordFilter.validate(nickname);
+        member.changeNickname(nickname);
+        return member;
     }
 
     public HandleAvailability checkHandleAvailability(Long memberId, String candidate) {
