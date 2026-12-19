@@ -403,22 +403,27 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void 자동_분석은_활성_TV를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+    void 자동_분석은_활성_TV와_화장대를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+        Long vanityId = furnitureTypeRepository.findByCode("vanity").orElseThrow().getId();
         analyzePhoto(null, """
                 {"candidates":[
                   {"furniture":"tv","tags":["드라마"],"searchQueries":["버릴 검색어"]},
-                  {"furniture":"vanity","tags":["화장품"],"searchQueries":[]}
+                  {"furniture":"vanity","tags":["화장품"],"searchQueries":["버릴 검색어"]}
                 ]}
                 """)
-                .andExpect(jsonPath("$.result.candidates.length()").value(1))
+                .andExpect(jsonPath("$.result.candidates.length()").value(2))
                 .andExpect(jsonPath("$.result.candidates[0].furnitureCode").value("tv"))
                 .andExpect(jsonPath("$.result.candidates[0].furnitureTypeId").value(tvId))
                 .andExpect(jsonPath("$.result.candidates[0].tags[0]").value("#드라마"))
-                .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
+                .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty())
+                .andExpect(jsonPath("$.result.candidates[1].furnitureCode").value("vanity"))
+                .andExpect(jsonPath("$.result.candidates[1].furnitureTypeId").value(vanityId))
+                .andExpect(jsonPath("$.result.candidates[1].tags[0]").value("#화장품"))
+                .andExpect(jsonPath("$.result.candidates[1].searchQueries").isEmpty());
 
         assertThat(photoAnalysisPrompt())
                 .contains("- tv: TV에 기록하는 영상 콘텐츠 사진이다")
-                .doesNotContain("- vanity:");
+                .contains("- vanity: 화장대에 기록하는 화장품·뷰티 제품 사진이다");
     }
 
     // 비활성 상태의 동작을 검증할 때만 TV를 끈다. 테스트 트랜잭션이 롤백한다.
