@@ -30,6 +30,7 @@ import com.itta.toggleme.item.service.handler.ItemRecordHandler;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.RoomStatus;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
@@ -72,6 +73,7 @@ public class ItemService {
     private final ImageService imageService;
     private final ImageCleanupService imageCleanupService;
     private final ImageAnalysisRepository imageAnalysisRepository;
+    private final ConsentService consentService;
     private final YouTubeDataClient youTubeDataClient;
     private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
@@ -88,6 +90,7 @@ public class ItemService {
             ImageService imageService,
             ImageCleanupService imageCleanupService,
             ImageAnalysisRepository imageAnalysisRepository,
+            ConsentService consentService,
             YouTubeDataClient youTubeDataClient,
             YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
@@ -102,6 +105,7 @@ public class ItemService {
         this.imageService = imageService;
         this.imageCleanupService = imageCleanupService;
         this.imageAnalysisRepository = imageAnalysisRepository;
+        this.consentService = consentService;
         this.youTubeDataClient = youTubeDataClient;
         this.youTubeOEmbedClient = youTubeOEmbedClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
@@ -150,6 +154,8 @@ public class ItemService {
         if (!memberRepository.existsById(memberId)) {
             throw new MemberNotFoundException();
         }
+        // 동의하지 않은 회원의 요청으로 외부를 호출하지 않게 먼저 본다. 저장 직전 잠금 뒤에 한 번 더 확인한다
+        consentService.requireRequired(memberId);
         requireRecordableFurniture(memberId, request.furnitureTypeId(), linkUrl != null, LocalDate.now(SERVICE_ZONE));
         requireUnusedImage(imageKey);
         YouTubeLink link = linkUrl == null ? null : YouTubeLink.parse(linkUrl);
@@ -170,6 +176,7 @@ public class ItemService {
     private Item record(Long memberId, ItemCreateRequest request, RecordMedia media, List<String> tagNames) {
         // 외부 호출 중 조건이 바뀌었을 수 있으므로 회원 행을 잠그고 다시 확인한다.
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        consentService.requireRequired(memberId);
         LocalDate recordedOn = LocalDate.now(SERVICE_ZONE);
         FurnitureType furnitureType = requireRecordableFurniture(
                 memberId, request.furnitureTypeId(), media.link() != null, recordedOn);

@@ -19,8 +19,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.repository.ItemRepository;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.service.MemberService;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.RoomFloorRepository;
@@ -60,6 +62,7 @@ class MemberProfileImageIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @Autowired private MemberRepository memberRepository;
+    @Autowired private ConsentService consentService;
     @Autowired private MemberService memberService;
     @Autowired private ItemRepository itemRepository;
     @Autowired private FurnitureTypeRepository furnitureTypeRepository;
@@ -331,6 +334,7 @@ class MemberProfileImageIntegrationTest {
 
     private Member saveMemberWithRoom() {
         Member member = saveMember(false);
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         memberService.updateProfile(member.getId(), member.getHandle(), member.getNickname());
         memberService.completeOnboarding(member.getId());
         return member;

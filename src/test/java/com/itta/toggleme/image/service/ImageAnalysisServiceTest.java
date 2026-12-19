@@ -20,6 +20,7 @@ import com.itta.toggleme.image.exception.ImageAnalysisUnsupportedException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
@@ -47,7 +48,8 @@ class ImageAnalysisServiceTest {
             memberRepository,
             furnitureTypeRepository,
             mock(ThreadPoolTaskExecutor.class),
-            mock(ThreadPoolTaskExecutor.class)
+            mock(ThreadPoolTaskExecutor.class),
+            mock(ConsentService.class)
     );
 
     @Test

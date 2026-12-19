@@ -12,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
@@ -47,6 +49,9 @@ class BoxItemIntegrationTest {
     private FurnitureTypeRepository furnitureTypeRepository;
 
     @Autowired
+    private ConsentService consentService;
+
+    @Autowired
     private RoomService roomService;
 
     @MockitoBean
@@ -61,6 +66,7 @@ class BoxItemIntegrationTest {
     void setUp() {
         Member member = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         memberId = member.getId();
         roomId = roomService.createRoomWithAllFurniture(member);
         boxId = furnitureTypeRepository.findByCode(FurnitureType.BOX_CODE).orElseThrow().getId();

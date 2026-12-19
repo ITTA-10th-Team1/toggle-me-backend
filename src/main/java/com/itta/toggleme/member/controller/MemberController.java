@@ -1,5 +1,7 @@
 package com.itta.toggleme.member.controller;
 
+import com.itta.toggleme.member.domain.ConsentType;
+import com.itta.toggleme.member.dto.ConsentAgreeRequest;
 import com.itta.toggleme.member.dto.OnboardingResponse;
 import com.itta.toggleme.member.dto.HandleAvailabilityResponse;
 import com.itta.toggleme.member.dto.MemberDeleteRequest;
@@ -7,6 +9,7 @@ import com.itta.toggleme.member.dto.MemberResponse;
 import com.itta.toggleme.member.dto.MemberProfileImageUpdateRequest;
 import com.itta.toggleme.member.dto.MemberProfileUpdateRequest;
 import com.itta.toggleme.member.dto.NicknameUpdateRequest;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.service.MemberService;
 import com.itta.toggleme.member.service.MemberWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberController {
 
     private final MemberService memberService;
+    private final ConsentService consentService;
     private final MemberWithdrawalService memberWithdrawalService;
 
     @Operation(summary = "고유 ID 사용 가능 여부 확인")
@@ -49,8 +54,27 @@ public class MemberController {
     @Operation(summary = "내 정보 조회 (온보딩 단계 포함)")
     @GetMapping("/me")
     public ResponseEntity<MemberResponse> getMe(@AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.ok(memberService.toMyResponse(
-                memberService.getMember(Long.valueOf(jwt.getSubject()))));
+        return ResponseEntity.ok(memberService.getMemberResponse(Long.valueOf(jwt.getSubject())));
+    }
+
+    @Operation(
+            summary = "현재 버전 동의 기록",
+            description = "필수 동의는 이용약관(TERMS), 개인정보 처리(PRIVACY), 만 18세 이상 확인(AGE_18)이다"
+    )
+    @PostMapping("/me/consents")
+    public ResponseEntity<Void> agree(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody ConsentAgreeRequest request
+    ) {
+        consentService.agree(Long.valueOf(jwt.getSubject()), request.types());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "현재 버전 AI 사진 분석 동의 철회")
+    @DeleteMapping("/me/consents/{type}")
+    public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt jwt, @PathVariable ConsentType type) {
+        consentService.withdraw(Long.valueOf(jwt.getSubject()), type);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "프로필 설정 (닉네임·고유 ID)")
@@ -59,8 +83,8 @@ public class MemberController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberProfileUpdateRequest request
     ) {
-        return ResponseEntity.ok(memberService.toMyResponse(memberService.updateProfile(
-                Long.valueOf(jwt.getSubject()), request.handle(), request.nickname())));
+        return ResponseEntity.ok(memberService.updateProfile(
+                Long.valueOf(jwt.getSubject()), request.handle(), request.nickname()));
     }
 
     @Operation(summary = "닉네임 변경", description = "온보딩을 마친 뒤에도 닉네임만 바꿀 수 있다. 닉네임은 중복을 허용한다")

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 
 import com.itta.toggleme.image.config.S3Properties;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,8 @@ class ImageServiceTest {
         given(s3Client.headObject(ArgumentMatchers.<Consumer<HeadObjectRequest.Builder>>any()))
                 .willThrow(S3Exception.builder().statusCode(statusCode).build());
         ImageService imageService = new ImageService(s3Client, mock(S3Presigner.class),
-                new S3Properties("ap-northeast-2", "test-bucket"), mock(MemberRepository.class));
+                new S3Properties("ap-northeast-2", "test-bucket"), mock(ConsentService.class),
+                mock(MemberRepository.class));
 
         assertThat(imageService.isUploadedBy(7L, "images/7/missing.jpg")).isFalse();
     }
@@ -70,7 +72,8 @@ class ImageServiceTest {
                     return DeleteObjectsResponse.builder().build();
                 });
         ImageService imageService = new ImageService(s3Client, mock(S3Presigner.class),
-                new S3Properties("ap-northeast-2", "test-bucket"), mock(MemberRepository.class));
+                new S3Properties("ap-northeast-2", "test-bucket"), mock(ConsentService.class),
+                mock(MemberRepository.class));
 
         imageService.deleteAllUploadedBy(7L);
 
@@ -93,7 +96,8 @@ class ImageServiceTest {
                         .errors(S3Error.builder().key(key).code("AccessDenied").build())
                         .build());
         ImageService imageService = new ImageService(s3Client, mock(S3Presigner.class),
-                new S3Properties("ap-northeast-2", "test-bucket"), mock(MemberRepository.class));
+                new S3Properties("ap-northeast-2", "test-bucket"), mock(ConsentService.class),
+                mock(MemberRepository.class));
 
         assertThatCode(() -> imageService.deleteAllUploadedBy(memberId)).doesNotThrowAnyException();
         assertThat(output.getOut()).contains("Withdrawal image cleanup failed for 1 objects")

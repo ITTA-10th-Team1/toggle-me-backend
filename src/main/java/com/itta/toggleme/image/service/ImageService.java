@@ -2,6 +2,7 @@ package com.itta.toggleme.image.service;
 
 import com.itta.toggleme.image.config.S3Properties;
 import com.itta.toggleme.image.dto.ImageUploadUrlResponse;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
 import java.time.Duration;
@@ -38,12 +39,14 @@ public class ImageService {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final S3Properties properties;
+    private final ConsentService consentService;
     private final MemberRepository memberRepository;
 
     public ImageUploadUrlResponse createUploadUrl(Long memberId, String contentType, long contentLength) {
         if (!memberRepository.existsById(memberId)) {
             throw new MemberNotFoundException();
         }
+        consentService.requireRequired(memberId);
         String key = keyPrefix(memberId) + UUID.randomUUID() + "." + EXTENSIONS.get(contentType);
         PresignedPutObjectRequest presigned = s3Presigner.presignPutObject(request -> request
                 .signatureDuration(UPLOAD_URL_TTL)

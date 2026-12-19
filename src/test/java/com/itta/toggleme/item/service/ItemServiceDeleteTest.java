@@ -19,6 +19,7 @@ import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import java.util.List;
@@ -49,6 +50,7 @@ class ItemServiceDeleteTest {
             imageService,
             new ImageCleanupService(memberRepository, itemRepository, imageService, transactionManager),
             mock(ImageAnalysisRepository.class),
+            mock(ConsentService.class),
             mock(YouTubeDataClient.class),
             mock(YouTubeOEmbedClient.class),
             transactionManager,

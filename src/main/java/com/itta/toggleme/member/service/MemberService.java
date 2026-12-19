@@ -56,6 +56,7 @@ public class MemberService {
     private final LocalAccountRepository localAccountRepository;
     private final SocialAccountRepository socialAccountRepository;
     private final RoomService roomService;
+    private final ConsentService consentService;
     private final DisallowedWordFilter disallowedWordFilter;
     private final ItemRepository itemRepository;
     private final ImageService imageService;
@@ -102,6 +103,7 @@ public class MemberService {
     public Long completeOnboarding(Long memberId) {
         // 트랜잭션의 첫 DB 읽기여야 동시 요청이 앞선 요청이 만든 방을 본다. 앞에 일반 조회를 추가하지 말 것
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        consentService.requireRequired(memberId);
         if (!member.isProfileCompleted()) {
             throw new MemberProfileRequiredException();
         }
@@ -125,22 +127,30 @@ public class MemberService {
         return memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
     }
 
+    public MemberResponse getMemberResponse(Long memberId) {
+        return toMyResponse(getMember(memberId));
+    }
+
     /** 본인에게만 내려주는 응답이다. 이메일이 들어 있으므로 다른 회원 조회에 쓰지 않는다. */
     public MemberResponse toMyResponse(Member member) {
         String imageKey = member.getProfileObjectKey();
         String imageUrl = imageKey == null ? null : imageService.createViewUrl(imageKey);
+        ConsentService.ConsentStatus status = consentService.getStatus(member.getId());
         if (member.isGuest()) {
-            return MemberResponse.of(member, LoginType.GUEST, null, imageUrl);
+            return MemberResponse.of(member, LoginType.GUEST, null, imageUrl,
+                    status.missingConsents(), status.aiPhotoConsented());
         }
         Optional<LocalAccount> localAccount = localAccountRepository.findByMemberId(member.getId());
         if (localAccount.isPresent()) {
-            return MemberResponse.of(member, LoginType.LOCAL, localAccount.get().getEmail(), imageUrl);
+            return MemberResponse.of(member, LoginType.LOCAL, localAccount.get().getEmail(), imageUrl,
+                    status.missingConsents(), status.aiPhotoConsented());
         }
         LoginType loginType = socialAccountRepository.findAllByMemberId(member.getId()).stream()
                 .findFirst()
                 .map(account -> toLoginType(account.getProvider()))
                 .orElse(null);
-        return MemberResponse.of(member, loginType, null, imageUrl);
+        return MemberResponse.of(member, loginType, null, imageUrl,
+                status.missingConsents(), status.aiPhotoConsented());
     }
 
     private LoginType toLoginType(SocialProvider provider) {
@@ -205,7 +215,7 @@ public class MemberService {
     }
 
     @Transactional
-    public Member updateProfile(Long memberId, String rawHandle, String rawNickname) {
+    public MemberResponse updateProfile(Long memberId, String rawHandle, String rawNickname) {
         Member member = getMember(memberId);
         if (member.isProfileCompleted() && member.isOnboardingCompleted()) {
             throw new MemberOnboardingAlreadyCompletedException();
@@ -230,7 +240,7 @@ public class MemberService {
         } catch (DataIntegrityViolationException e) {
             throw new HandleAlreadyExistsException();
         }
-        return member;
+        return toMyResponse(member);
     }
 
     private String normalizeHandle(String candidate) {

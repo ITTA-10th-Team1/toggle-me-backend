@@ -26,8 +26,11 @@ import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient.OEmbedResponse;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.repository.ItemRepository;
+import com.itta.toggleme.member.ConsentFixtures;
+import com.itta.toggleme.member.domain.ConsentType;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
@@ -37,6 +40,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +92,9 @@ class TvItemIntegrationTest {
     private FurnitureTypeRepository furnitureTypeRepository;
 
     @Autowired
+    private ConsentService consentService;
+
+    @Autowired
     private RoomService roomService;
 
     @Autowired
@@ -125,9 +132,26 @@ class TvItemIntegrationTest {
     void setUp() {
         member = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
+        consentService.agree(member.getId(), Set.of(ConsentType.AI_PHOTO));
         bearer = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
         roomService.createRoomWithAllFurniture(member);
         tvId = furnitureTypeRepository.findByCode(FurnitureType.TV_CODE).orElseThrow().getId();
+    }
+
+    @Test
+    void 필수_동의를_하지_않았으면_링크를_저장하지_않고_유튜브도_부르지_않는다() throws Exception {
+        member = memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        bearer = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
+        roomService.createRoomWithAllFurniture(member);
+
+        long before = itemRepository.count();
+        create(tvId, photoFields("images/" + member.getId() + "/tv.jpg") + LINK_FIELDS)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
+        assertThat(itemRepository.count()).isEqualTo(before);
+        verifyNoInteractions(youTubeOEmbedClient, imageService);
     }
 
     @Test

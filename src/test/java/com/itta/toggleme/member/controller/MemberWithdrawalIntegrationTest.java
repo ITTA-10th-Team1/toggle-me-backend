@@ -36,7 +36,9 @@ import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
 import com.itta.toggleme.member.domain.LocalAccount;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.domain.SocialAccount;
 import com.itta.toggleme.member.domain.SocialProvider;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
@@ -83,6 +85,9 @@ class MemberWithdrawalIntegrationTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private ConsentService consentService;
+
     @Autowired
     private MemberService memberService;
     @Autowired
@@ -160,6 +165,7 @@ class MemberWithdrawalIntegrationTest {
         Member member = localMember();
         String email = localAccountRepository.findByMemberId(member.getId()).orElseThrow().getEmail();
         member.updateProfile("member_" + randomSuffix(), "토글러");
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         memberService.completeOnboarding(member.getId());
         Item item = itemRepository.save(Item.record(member, furnitureTypeRepository.findByCode("fridge").orElseThrow(),
                 LocalDate.now(), "images/" + member.getId() + "/a.jpg", "메모", ItemVisibility.PUBLIC));
@@ -187,6 +193,7 @@ class MemberWithdrawalIntegrationTest {
         Long id = member.getId();
         assertThat(count("select count(*) from member where id = ?", id)).isZero();
         assertThat(count("select count(*) from local_account where member_id = ?", id)).isZero();
+        assertThat(count("select count(*) from member_consent where member_id = ?", id)).isZero();
         assertThat(count("select count(*) from email_verification where email = ?", email)).isZero();
         assertThat(count("select count(*) from refresh_token where member_id = ?", id)).isZero();
         assertThat(count("select count(*) from item where member_id = ?", id)).isZero();
