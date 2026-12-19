@@ -33,6 +33,20 @@ class NaverImageClientTest {
     }
 
     @Test
+    void 이미지_검색은_제목의_강조_태그를_떼고_https_썸네일이_있는_결과만_돌려준다() {
+        server.expect(requestTo(org.hamcrest.Matchers.containsString("display=10")))
+                .andRespond(withSuccess("""
+                        {"items":[
+                          {"title":"영화 <b>기생충</b> 포스터","thumbnail":"https://search.pstatic.net/a.jpg"},
+                          {"title":"http 썸네일","thumbnail":"http://old/b.jpg"},
+                          {"title":"썸네일 없음"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.searchImages("기생충 포스터", 10)).containsExactly(
+                new NaverImageClient.ImageResult("영화 기생충 포스터", "https://search.pstatic.net/a.jpg"));
+    }
+
+    @Test
     void 결과가_없으면_빈_값이다() {
         server.expect(requestTo(org.hamcrest.Matchers.startsWith("https://naverapihub.apigw.ntruss.com/")))
                 .andRespond(withSuccess("{\"items\":[]}", MediaType.APPLICATION_JSON));

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -44,6 +45,23 @@ public interface ImageAnalysisRepository extends JpaRepository<ImageAnalysis, Lo
             @Param("imageKey") String imageKey,
             @Param("furnitureTypeId") Long furnitureTypeId,
             @Param("pendingSince") Instant pendingSince
+    );
+
+    // 기록 상세에서 신고할 분석을 찾는다. 같은 사진의 완료된 분석 중 기록의 가구로 분석한 것을 먼저, 없으면 가구 없이 분석한 것을 쓴다.
+    // 같은 순위에서는 최근 분석
+    @Query("""
+            select analysis.id from ImageAnalysis analysis
+            where analysis.member.id = :memberId
+              and analysis.imageKey = :imageKey
+              and analysis.status = com.itta.toggleme.image.domain.ImageAnalysisStatus.COMPLETED
+              and (analysis.furnitureType is null or analysis.furnitureType.id = :furnitureTypeId)
+            order by case when analysis.furnitureType is null then 1 else 0 end, analysis.id desc
+            """)
+    List<Long> findCompletedIdsForItem(
+            @Param("memberId") Long memberId,
+            @Param("imageKey") String imageKey,
+            @Param("furnitureTypeId") Long furnitureTypeId,
+            Limit limit
     );
 
     // 대시보드용. 상태와 시작·끝 시각만 읽는다

@@ -12,6 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -36,6 +37,11 @@ public class Report extends BaseTimeEntity {
     @Column(nullable = false)
     private Long targetId;
 
+    // 신고당한 회원(기록 신고면 기록 주인). 탈퇴하면 ReportRepository.markTargetWithdrawn이 탈퇴 시각을 남긴다
+    private Long targetMemberId;
+
+    private Instant targetWithdrawnAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ReportReason reason;
@@ -47,19 +53,24 @@ public class Report extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private ReportStatus status;
 
-    private Report(Member reporter, ReportTargetType targetType, Long targetId, ReportReason reason, String detail) {
+    private Report(
+            Member reporter, ReportTargetType targetType, Long targetId, Long targetMemberId,
+            ReportReason reason, String detail
+    ) {
         this.reporter = reporter;
         this.targetType = targetType;
         this.targetId = targetId;
+        this.targetMemberId = targetMemberId;
         this.reason = reason;
         this.detail = detail;
         this.status = ReportStatus.PENDING;
     }
 
     public static Report submit(
-            Member reporter, ReportTargetType targetType, Long targetId, ReportReason reason, String detail
+            Member reporter, ReportTargetType targetType, Long targetId, Long targetMemberId,
+            ReportReason reason, String detail
     ) {
-        return new Report(reporter, targetType, targetId, reason, detail);
+        return new Report(reporter, targetType, targetId, targetMemberId, reason, detail);
     }
 
     public void hide() {

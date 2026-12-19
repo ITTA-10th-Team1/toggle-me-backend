@@ -103,13 +103,17 @@ public class ItemController {
         return ResponseEntity.ok(itemService.getFeed(memberId(jwt), furnitureTypeId, sort, cursor));
     }
 
-    @Operation(summary = "기록 상세 조회 (본인 기록)")
+    @Operation(summary = "기록 상세 조회 (본인 기록)",
+            description = "analysisId는 이 기록 사진의 완료된 AI 분석 번호로 POST /api/v1/images/analysis/{analysisId}/reports에 쓴다. 분석이 없거나 링크 기록이면 null")
     @GetMapping("/{itemId}")
     public ResponseEntity<ItemResponse> getDetail(@AuthenticationPrincipal Jwt jwt, @PathVariable Long itemId) {
         return ResponseEntity.ok(itemService.getDetail(memberId(jwt), itemId));
     }
 
-    @Operation(summary = "기록 추천 (냉장고: 태그와 비슷한 음식 이름·사진 / 책장: AI가 고른 책의 제목·저자·표지·링크, 저장 안 함, 회원당 하루 10회)")
+    @Operation(summary = "기록 추천 (저장 안 함, 회원당 하루 10회)",
+            description = "냉장고: 비슷한 음식 name·imageUrl / 책장: 책 title·authors·thumbnail·url / 거울: 쇼핑 검색어 query(링크는 앱이 만든다) / "
+                    + "TV: 비슷한 작품 title·imageUrl(포스터, 사진으로 기록한 것만) / 화장대: 화장품 name·imageUrl. "
+                    + "상자와 링크로 기록한 TV는 400 ITEM_RECOMMENDATION_UNSUPPORTED")
     @PostMapping("/{itemId}/recommendations")
     public ResponseEntity<List<RecommendationResponse>> recommend(
             @AuthenticationPrincipal Jwt jwt,
