@@ -19,6 +19,7 @@ import com.itta.toggleme.image.exception.ImageAnalysisTooManyException;
 import com.itta.toggleme.image.exception.ImageAnalysisUnsupportedException;
 import com.itta.toggleme.image.exception.ImageInvalidException;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
@@ -29,6 +30,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -51,6 +53,11 @@ class ImageAnalysisServiceTest {
             mock(ThreadPoolTaskExecutor.class),
             mock(ConsentService.class)
     );
+
+    @BeforeEach
+    void setUp() {
+        given(memberRepository.findById(7L)).willReturn(Optional.of(Member.create("user_test", "회원")));
+    }
 
     @Test
     void 본인이_올리지_않은_이미지는_분석을_요청할_수_없다() {
@@ -129,6 +136,35 @@ class ImageAnalysisServiceTest {
         Instant startOfToday = LocalDate.now(seoul).atStartOfDay(seoul).toInstant();
         given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(7L, startOfToday))
                 .willReturn((long) ImageAnalysisService.DAILY_LIMIT);
+
+        assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
+                .isInstanceOf(ImageAnalysisDailyLimitExceededException.class);
+        verify(imageAnalysisRepository, never()).save(any());
+    }
+
+    @Test
+    void 게스트는_오늘_분석이_4번이면_한_번_더_요청할_수_있다() {
+        given(memberRepository.findById(7L)).willReturn(Optional.of(Member.createGuest("user_guest", "게스트")));
+        given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
+        given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of());
+        given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(eq(7L), any()))
+                .willReturn((long) ImageAnalysisService.GUEST_DAILY_LIMIT - 1);
+        given(imageAnalysisRepository.countByMemberIdAndStatusAndCreatedAtAfter(
+                eq(7L), eq(ImageAnalysisStatus.PENDING), any())).willReturn(3L);
+
+        assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
+                .isInstanceOf(ImageAnalysisTooManyException.class);
+    }
+
+    @Test
+    void 게스트는_오늘_분석을_5번_요청했으면_더_요청할_수_없다() {
+        given(memberRepository.findById(7L)).willReturn(Optional.of(Member.createGuest("user_guest", "게스트")));
+        given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
+        given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of());
+        ZoneId seoul = ZoneId.of("Asia/Seoul");
+        Instant startOfToday = LocalDate.now(seoul).atStartOfDay(seoul).toInstant();
+        given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(7L, startOfToday))
+                .willReturn((long) ImageAnalysisService.GUEST_DAILY_LIMIT);
 
         assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
                 .isInstanceOf(ImageAnalysisDailyLimitExceededException.class);
