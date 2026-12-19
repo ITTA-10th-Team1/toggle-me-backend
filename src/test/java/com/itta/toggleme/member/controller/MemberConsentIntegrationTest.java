@@ -51,7 +51,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 class MemberConsentIntegrationTest {
 
     private static final String CONSENTS_PATH = "/api/v1/members/me/consents";
-    private static final String REQUIRED_TYPES = "\"TERMS\",\"PRIVACY\",\"AGE_14\"";
+    private static final String REQUIRED_TYPES = "\"TERMS\",\"PRIVACY\",\"AGE_18\"";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbcTemplate;
@@ -75,7 +75,7 @@ class MemberConsentIntegrationTest {
 
     @Test
     void 현재_버전으로_기록하고_반복해도_최초_동의_시각을_유지한다() throws Exception {
-        getMe().andExpect(jsonPath("$.missingConsents").value(contains("TERMS", "PRIVACY", "AGE_14")))
+        getMe().andExpect(jsonPath("$.missingConsents").value(contains("TERMS", "PRIVACY", "AGE_18")))
                 .andExpect(jsonPath("$.aiPhotoConsented").value(false));
 
         agree(REQUIRED_TYPES + ",\"TERMS\"").andExpect(status().isNoContent());
@@ -108,7 +108,7 @@ class MemberConsentIntegrationTest {
     @Test
     void 이전_버전_동의는_필수_동의_목록에_다시_나오고_새_동의와_함께_남는다() throws Exception {
         insertPreviousTermsVersion();
-        agree("\"PRIVACY\",\"AGE_14\"").andExpect(status().isNoContent());
+        agree("\"PRIVACY\",\"AGE_18\"").andExpect(status().isNoContent());
 
         getMe().andExpect(jsonPath("$.missingConsents").value(contains("TERMS")));
         agree("\"TERMS\"").andExpect(status().isNoContent());
@@ -125,7 +125,7 @@ class MemberConsentIntegrationTest {
         ConsentRow agreed = consentRow("AI_PHOTO");
         getMe().andExpect(jsonPath("$.aiPhotoConsented").value(true));
 
-        for (String type : List.of("TERMS", "PRIVACY", "AGE_14")) {
+        for (String type : List.of("TERMS", "PRIVACY", "AGE_18")) {
             withdraw(type).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED_TYPE"));
         }

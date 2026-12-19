@@ -17,12 +17,16 @@ import com.itta.toggleme.auth.exception.KakaoApiException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketTimeoutException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+@ExtendWith(OutputCaptureExtension.class)
 class KakaoOAuthClientTest {
 
     private static final String TOKEN_URL = "https://kauth.kakao.com/oauth/token";
@@ -67,7 +71,7 @@ class KakaoOAuthClientTest {
     }
 
     @Test
-    void 틀리거나_이미_쓴_코드는_유효하지_않은_토큰으로_본다() {
+    void 틀리거나_이미_쓴_코드는_유효하지_않은_토큰으로_본다(CapturedOutput output) {
         KakaoOAuthClient client = client(null);
         server.expect(requestTo(TOKEN_URL))
                 .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
@@ -75,21 +79,54 @@ class KakaoOAuthClientTest {
 
         assertThatThrownBy(() -> client.exchangeCode("used-code", REDIRECT_URI))
                 .isInstanceOf(InvalidKakaoTokenException.class);
+        assertThat(output).doesNotContain("Kakao token exchange failed");
     }
 
     @Test
-    void 키_설정_오류는_카카오_서버_오류로_본다() {
-        KakaoOAuthClient client = client(null);
+    void 키_설정_오류는_카카오_서버_오류로_보고_오류_식별자만_기록한다(CapturedOutput output) {
+        KakaoOAuthClient client = client("synthetic-client-secret");
         server.expect(requestTo(TOKEN_URL))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_JSON)
-                        .body("{\"error\":\"invalid_client\",\"error_code\":\"KOE010\"}"));
+                        .body("""
+                                {"error":"invalid_client","error_code":"KOE004","error_description":"invalid_grant",
+                                 "request":"synthetic-client-secret synthetic-auth-code rest-key %s"}
+                                """.formatted(REDIRECT_URI)));
+
+        assertThatThrownBy(() -> client.exchangeCode("synthetic-auth-code", REDIRECT_URI))
+                .isInstanceOf(KakaoApiException.class);
+        assertThat(output).contains("Kakao token exchange failed status=401 error=invalid_client errorCode=KOE004")
+                .doesNotContain("invalid_grant", REDIRECT_URI, "synthetic-client-secret", "synthetic-auth-code",
+                        "rest-key");
+    }
+
+    @Test
+    void 깨진_오류_본문은_카카오_서버_오류로_보고_상태만_기록한다(CapturedOutput output) {
+        KakaoOAuthClient client = client(null);
+        server.expect(requestTo(TOKEN_URL))
+                .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":\"invalid_grant\",\"error_description\":\"synthetic-body-marker\""));
 
         assertThatThrownBy(() -> client.exchangeCode("auth-code", REDIRECT_URI))
                 .isInstanceOf(KakaoApiException.class);
+        assertThat(output).contains("Kakao token exchange failed status=400 error=null errorCode=null")
+                .doesNotContain("synthetic-body-marker", "invalid_grant");
     }
 
     @Test
-    void 카카오_장애나_시간_초과나_깨진_응답은_카카오_서버_오류로_본다() {
+    void 오류_필드의_임의_문자열은_기록하지_않는다(CapturedOutput output) {
+        KakaoOAuthClient client = client("synthetic-client-secret");
+        server.expect(requestTo(TOKEN_URL))
+                .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":\"synthetic-auth-code\",\"error_code\":\"synthetic-client-secret\"}"));
+
+        assertThatThrownBy(() -> client.exchangeCode("synthetic-auth-code", REDIRECT_URI))
+                .isInstanceOf(KakaoApiException.class);
+        assertThat(output).contains("Kakao token exchange failed status=400 error=null errorCode=null")
+                .doesNotContain("synthetic-auth-code", "synthetic-client-secret");
+    }
+
+    @Test
+    void 카카오_장애나_시간_초과나_깨진_응답은_카카오_서버_오류로_본다(CapturedOutput output) {
         KakaoOAuthClient client = client(null);
         server.expect(requestTo(TOKEN_URL)).andRespond(withServerError());
         assertThatThrownBy(() -> client.exchangeCode("auth-code", REDIRECT_URI))
@@ -97,10 +134,12 @@ class KakaoOAuthClientTest {
 
         server.reset();
         server.expect(requestTo(TOKEN_URL)).andRespond(request -> {
-            throw new SocketTimeoutException("timeout");
+            throw new SocketTimeoutException("synthetic-exception-detail");
         });
         assertThatThrownBy(() -> client.exchangeCode("auth-code", REDIRECT_URI))
                 .isInstanceOf(KakaoApiException.class);
+        assertThat(output).contains("Kakao token exchange failed exception=ResourceAccessException")
+                .doesNotContain("synthetic-exception-detail");
 
         server.reset();
         server.expect(requestTo(TOKEN_URL)).andRespond(withSuccess("not-json", MediaType.APPLICATION_JSON));

@@ -1,6 +1,7 @@
 package com.itta.toggleme.item.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
+import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
@@ -50,6 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 // 모든 가구의 아이템 등록·조회·수정·삭제가 거치는 곳. 가구별 규칙은 ItemRecordHandler로 분기한다
 @Slf4j
@@ -68,6 +70,7 @@ public class ItemService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
+    private final ImageAnalysisRepository imageAnalysisRepository;
     private final ConsentService consentService;
     private final YouTubeOEmbedClient youTubeOEmbedClient;
     private final TransactionTemplate writeTransaction;
@@ -82,6 +85,7 @@ public class ItemService {
             FurnitureTypeRepository furnitureTypeRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
+            ImageAnalysisRepository imageAnalysisRepository,
             ConsentService consentService,
             YouTubeOEmbedClient youTubeOEmbedClient,
             PlatformTransactionManager transactionManager,
@@ -94,6 +98,7 @@ public class ItemService {
         this.furnitureTypeRepository = furnitureTypeRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
+        this.imageAnalysisRepository = imageAnalysisRepository;
         this.consentService = consentService;
         this.youTubeOEmbedClient = youTubeOEmbedClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
@@ -133,8 +138,8 @@ public class ItemService {
     @Transactional(propagation = Propagation.SUPPORTS)
     public ItemResponse create(Long memberId, ItemCreateRequest request) {
         String imageKey = request.imageKey();
-        String linkUrl = request.linkUrl();
-        if ((imageKey == null) == (linkUrl == null)) {
+        String linkUrl = StringUtils.hasText(request.linkUrl()) ? request.linkUrl() : null;
+        if (imageKey == null || imageKey.isBlank()) {
             throw new ItemMediaInvalidException();
         }
         disallowedWordFilter.validate(request.memo());
@@ -144,19 +149,18 @@ public class ItemService {
         }
         // 동의하지 않은 회원의 요청으로 외부를 호출하지 않게 먼저 본다. 저장 직전 잠금 뒤에 한 번 더 확인한다
         consentService.requireRequired(memberId);
-        requireRecordableFurniture(memberId, request, LocalDate.now(SERVICE_ZONE));
+        requireRecordableFurniture(memberId, request.furnitureTypeId(), linkUrl != null, LocalDate.now(SERVICE_ZONE));
         requireUnusedImage(imageKey);
+        YouTubeLink link = linkUrl == null ? null : YouTubeLink.parse(linkUrl);
 
         // 외부 응답을 기다리는 동안 DB 트랜잭션과 회원 행 잠금을 잡지 않는다.
         RecordMedia media = outsideTransaction.execute(status -> {
-            if (linkUrl != null) {
-                YouTubeLink link = YouTubeLink.parse(linkUrl);
-                return new RecordMedia(link, youTubeOEmbedClient.findTitle(link.url()), link.thumbnailUrl());
-            }
             if (!imageService.isUploadedBy(memberId, imageKey)) {
                 throw new ItemImageInvalidException();
             }
-            return new RecordMedia(null, null, imageService.createViewUrl(imageKey));
+            String imageUrl = imageService.createViewUrl(imageKey);
+            String title = link == null ? null : youTubeOEmbedClient.findTitle(link.url());
+            return new RecordMedia(link, title, imageUrl);
         });
         Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
         return ItemResponse.from(item, media.imageUrl(), tagNames);
@@ -167,7 +171,8 @@ public class ItemService {
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
         consentService.requireRequired(memberId);
         LocalDate recordedOn = LocalDate.now(SERVICE_ZONE);
-        FurnitureType furnitureType = requireRecordableFurniture(memberId, request, recordedOn);
+        FurnitureType furnitureType = requireRecordableFurniture(
+                memberId, request.furnitureTypeId(), media.link() != null, recordedOn);
         ItemRecordHandler handler = handlers.get(furnitureType.getCode());
         if (handler != null) {
             handler.validate(memberId, furnitureType, request);
@@ -176,10 +181,10 @@ public class ItemService {
 
         // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
         ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
-        Item item = media.link() == null
-                ? Item.record(member, furnitureType, recordedOn, request.imageKey(), request.memo(), visibility)
-                : Item.recordLink(member, furnitureType, recordedOn, media.link(), media.title(),
-                        request.memo(), visibility);
+        Item item = Item.record(member, furnitureType, recordedOn, request.imageKey(), request.memo(), visibility);
+        if (media.link() != null) {
+            item.attachYouTubeLink(media.link(), media.title());
+        }
         item = itemRepository.save(item);
         for (int position = 0; position < tagNames.size(); position++) {
             itemTagRepository.save(ItemTag.of(item, tagNames.get(position), position));
@@ -187,14 +192,13 @@ public class ItemService {
         return item;
     }
 
-    private FurnitureType requireRecordableFurniture(Long memberId, ItemCreateRequest request, LocalDate recordedOn) {
-        FurnitureType furnitureType = furnitureTypeRepository.findById(request.furnitureTypeId())
+    private FurnitureType requireRecordableFurniture(
+            Long memberId, Long furnitureTypeId, boolean hasLink, LocalDate recordedOn
+    ) {
+        FurnitureType furnitureType = furnitureTypeRepository.findById(furnitureTypeId)
                 .orElseThrow(FurnitureTypeNotFoundException::new);
-        if (request.linkUrl() != null && !FurnitureType.TV_CODE.equals(furnitureType.getCode())) {
+        if (hasLink && !FurnitureType.TV_CODE.equals(furnitureType.getCode())) {
             throw new ItemLinkNotAllowedException();
-        }
-        if (request.imageKey() != null && request.imageKey().isBlank()) {
-            throw new ItemMediaInvalidException();
         }
         requireFurnitureSelected(memberId, furnitureType);
         requireWithinDailyLimit(memberId, furnitureType, recordedOn);
@@ -237,7 +241,18 @@ public class ItemService {
     }
 
     public ItemResponse getDetail(Long memberId, Long itemId) {
-        return toResponses(List.of(findMyItem(memberId, itemId))).getFirst();
+        Item item = findMyItem(memberId, itemId);
+        return toResponses(List.of(item)).getFirst().withAnalysisId(findAnalysisId(memberId, item));
+    }
+
+    // 기록 사진에 대한 AI 분석 번호. 앱이 AI 추천 결과를 신고할 때 쓴다. 사진 또는 분석이 없으면 null
+    private Long findAnalysisId(Long memberId, Item item) {
+        if (item.getImageKey() == null) {
+            return null;
+        }
+        return imageAnalysisRepository.findCompletedIdsForItem(
+                        memberId, item.getImageKey(), item.getFurnitureType().getId(), Limit.of(1))
+                .stream().findFirst().orElse(null);
     }
 
     // AI 추천용으로 본인 기록의 가구와 태그만 읽는다(트랜잭션은 여기서 끝난다)
@@ -246,7 +261,7 @@ public class ItemService {
         List<String> tags = itemTagRepository.findAllByItemIdOrderByPosition(item.getId()).stream()
                 .map(ItemTag::getName)
                 .toList();
-        return new ItemRecommendationSource(item.getFurnitureType().getCode(), tags);
+        return new ItemRecommendationSource(item.getFurnitureType().getCode(), tags, item.getImageKey() == null);
     }
 
     // 메모·공개 여부만 바꾼다. 등록일·사진·카테고리·태그는 바꾸지 않는다

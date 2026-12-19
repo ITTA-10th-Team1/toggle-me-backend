@@ -22,9 +22,11 @@ import com.itta.toggleme.member.exception.WithdrawalReauthFailedException;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.member.repository.SocialAccountRepository;
+import com.itta.toggleme.report.repository.ReportRepository;
 import com.itta.toggleme.room.repository.RoomFloorRepository;
 import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import com.itta.toggleme.room.repository.RoomRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +45,7 @@ import org.springframework.util.StringUtils;
 
 /**
  * 회원 탈퇴. 회원 행과 회원이 만든 데이터를 모두 지운다(기준 데이터인 room_style·furniture_*는 남긴다).
+ * 다른 회원이 이 회원을 대상으로 접수한 신고는 탈퇴 시각만 남기고 1년 뒤 ReportRetentionScheduler가 지운다.
  * 토큰만 훔쳐서는 탈퇴할 수 없게 본인 확인(비밀번호 또는 카카오 재로그인)을 먼저 한다.
  */
 @Slf4j
@@ -62,6 +65,7 @@ public class MemberWithdrawalService {
     private final FollowRepository followRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final EmailVerificationRepository emailVerificationRepository;
+    private final ReportRepository reportRepository;
     private final PasswordEncoder passwordEncoder;
     private final KakaoClient kakaoClient;
     private final KakaoOAuthClient kakaoOAuthClient;
@@ -98,6 +102,8 @@ public class MemberWithdrawalService {
         }
 
         itemRepository.deleteAllByMemberId(memberId);
+        // 기록 삭제 뒤에 찍는다. 기록 신고는 기록 행을 잠그므로, 동시에 들어오던 신고까지 빠짐없이 잡힌다
+        reportRepository.markTargetWithdrawn(memberId, Instant.now());
         imageAnalysisRepository.deleteAllByMemberId(memberId);
         roomFurnitureRepository.deleteAllByOwnerId(memberId);
         roomFloorRepository.deleteAllByOwnerId(memberId);

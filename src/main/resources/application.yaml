@@ -51,7 +51,7 @@ consent:
   versions:
     TERMS: "2026-12"
     PRIVACY: "2026-12"
-    AGE_14: "2026-12"
+    AGE_18: "2026-12"
     AI_PHOTO: "2026-12"
 
 cors:

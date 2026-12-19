@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 public enum ConsentType {
     TERMS(true),
     PRIVACY(true),
-    AGE_14(true),
+    AGE_18(true),
     AI_PHOTO(false);
 
     private final boolean required;

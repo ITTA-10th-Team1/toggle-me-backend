@@ -13,6 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
+import com.itta.toggleme.image.domain.ImageAnalysis;
+import com.itta.toggleme.image.domain.ImageAnalysisResult;
+import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.item.client.NaverImageClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemTag;
@@ -91,6 +94,9 @@ class ItemControllerTest {
 
     @Autowired
     private ItemRepository itemRepository;
+
+    @Autowired
+    private ImageAnalysisRepository imageAnalysisRepository;
 
     @Autowired
     private ItemTagRepository itemTagRepository;
@@ -489,6 +495,68 @@ class ItemControllerTest {
     }
 
     @Test
+    void 분석이_없는_기록의_상세는_analysisId가_null이다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        Long itemId = createAndGetId(member, placedTypeIds.get(1));
+
+        getDetail(member, itemId).andExpect(jsonPath("$.analysisId").value(nullValue()));
+    }
+
+    @Test
+    void 기록_사진의_완료된_분석_번호를_상세에_내려준다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        Long itemId = createWithKey(member, key, placedTypeIds.get(1));
+        Long analysisId = saveAnalysis(member, key, placedTypeIds.get(1), true);
+
+        getDetail(member, itemId).andExpect(jsonPath("$.analysisId").value(analysisId));
+    }
+
+    @Test
+    void 같은_가구로_분석한_것을_가구_없이_분석한_것보다_먼저_쓴다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        Long itemId = createWithKey(member, key, placedTypeIds.get(1));
+        Long forFurniture = saveAnalysis(member, key, placedTypeIds.get(1), true);
+        saveAnalysis(member, key, null, true);
+
+        getDetail(member, itemId).andExpect(jsonPath("$.analysisId").value(forFurniture));
+    }
+
+    @Test
+    void 같은_가구의_분석이_없으면_가구_없이_분석한_것을_쓰고_최근_것을_고른다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        Long itemId = createWithKey(member, key, placedTypeIds.get(1));
+        saveAnalysis(member, key, null, true);
+        Long latest = saveAnalysis(member, key, null, true);
+
+        getDetail(member, itemId).andExpect(jsonPath("$.analysisId").value(latest));
+    }
+
+    @Test
+    void 완료되지_않았거나_다른_가구로_분석한_것은_쓰지_않는다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        Long itemId = createWithKey(member, key, placedTypeIds.get(1));
+        saveAnalysis(member, key, placedTypeIds.get(1), false);
+        saveAnalysis(member, key, placedTypeIds.get(2), true);
+
+        getDetail(member, itemId).andExpect(jsonPath("$.analysisId").value(nullValue()));
+    }
+
+    @Test
+    void 기록을_저장한_응답에는_analysisId가_없다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        String key = imageKey(member);
+        saveAnalysis(member, key, placedTypeIds.get(1), true);
+
+        create(member, key, placedTypeIds.get(1), null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.analysisId").value(nullValue()));
+    }
+
+    @Test
     void 수정으로_가구는_바꿀_수_없다() throws Exception {
         Member member = saveMemberWithRoom(false);
         Long itemId = createAndGetId(member, placedTypeIds.get(1));
@@ -562,6 +630,26 @@ class ItemControllerTest {
                 .content("""
                         {"imageKey":"%s","furnitureTypeId":%d,"recordedOn":%s,"visibility":"PUBLIC","tags":%s}
                         """.formatted(key, furnitureTypeId, recordedOnJson, tagsJson)));
+    }
+
+    private ResultActions getDetail(Member member, Long itemId) throws Exception {
+        return mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header("Authorization", bearer(member)))
+                .andExpect(status().isOk());
+    }
+
+    private Long createWithKey(Member member, String key, Long furnitureTypeId) throws Exception {
+        String body = create(member, key, furnitureTypeId, null).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.id")).longValue();
+    }
+
+    private Long saveAnalysis(Member member, String key, Long furnitureTypeId, boolean completed) {
+        ImageAnalysis analysis = ImageAnalysis.request(member, key,
+                furnitureTypeId == null ? null : furnitureTypeRepository.findById(furnitureTypeId).orElseThrow());
+        if (completed) {
+            analysis.complete(new ImageAnalysisResult(List.of("태그"), List.of()));
+        }
+        return imageAnalysisRepository.saveAndFlush(analysis).getId();
     }
 
     private String imageKey(Member member) {

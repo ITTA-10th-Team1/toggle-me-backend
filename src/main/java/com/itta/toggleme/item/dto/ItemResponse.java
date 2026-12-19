@@ -17,7 +17,9 @@ public record ItemResponse(
         ItemVisibility visibility,
         // '#' 없는 태그 이름, 고른 순서대로
         List<String> tags,
-        Instant createdAt
+        Instant createdAt,
+        // 이 기록의 AI 분석 번호(신고 API에 쓴다). 기록 상세 조회에서만 채우고, 사진 또는 분석이 없으면 null
+        Long analysisId
 ) {
 
     public static ItemResponse from(Item item, String imageUrl, List<String> tags) {
@@ -31,7 +33,13 @@ public record ItemResponse(
                 item.getMemo(),
                 item.getVisibility(),
                 tags,
-                item.getCreatedAt()
+                item.getCreatedAt(),
+                null
         );
+    }
+
+    public ItemResponse withAnalysisId(Long analysisId) {
+        return new ItemResponse(id, furnitureTypeId, recordedOn, imageUrl, linkUrl, linkTitle, memo, visibility,
+                tags, createdAt, analysisId);
     }
 }

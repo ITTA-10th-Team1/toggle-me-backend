@@ -10,6 +10,6 @@ public final class ConsentFixtures {
     }
 
     public static void agreeRequired(ConsentService consentService, Long memberId) {
-        consentService.agree(memberId, Set.of(ConsentType.TERMS, ConsentType.PRIVACY, ConsentType.AGE_14));
+        consentService.agree(memberId, Set.of(ConsentType.TERMS, ConsentType.PRIVACY, ConsentType.AGE_18));
     }
 }

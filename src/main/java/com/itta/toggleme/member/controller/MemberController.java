@@ -7,6 +7,7 @@ import com.itta.toggleme.member.dto.HandleAvailabilityResponse;
 import com.itta.toggleme.member.dto.MemberDeleteRequest;
 import com.itta.toggleme.member.dto.MemberResponse;
 import com.itta.toggleme.member.dto.MemberProfileUpdateRequest;
+import com.itta.toggleme.member.dto.NicknameUpdateRequest;
 import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.service.MemberService;
 import com.itta.toggleme.member.service.MemberWithdrawalService;
@@ -54,7 +55,10 @@ public class MemberController {
         return ResponseEntity.ok(memberService.getMemberResponse(Long.valueOf(jwt.getSubject())));
     }
 
-    @Operation(summary = "현재 버전 동의 기록")
+    @Operation(
+            summary = "현재 버전 동의 기록",
+            description = "필수 동의는 이용약관(TERMS), 개인정보 처리(PRIVACY), 만 18세 이상 확인(AGE_18)이다"
+    )
     @PostMapping("/me/consents")
     public ResponseEntity<Void> agree(
             @AuthenticationPrincipal Jwt jwt,
@@ -79,6 +83,16 @@ public class MemberController {
     ) {
         return ResponseEntity.ok(memberService.updateProfile(
                 Long.valueOf(jwt.getSubject()), request.handle(), request.nickname()));
+    }
+
+    @Operation(summary = "닉네임 변경", description = "온보딩을 마친 뒤에도 닉네임만 바꿀 수 있다. 닉네임은 중복을 허용한다")
+    @PatchMapping("/me/nickname")
+    public ResponseEntity<MemberResponse> updateNickname(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody NicknameUpdateRequest request
+    ) {
+        return ResponseEntity.ok(memberService.toMyResponse(memberService.updateNickname(
+                Long.valueOf(jwt.getSubject()), request.nickname())));
     }
 
     @Operation(summary = "튜토리얼 봤음 처리", description = "온보딩을 마친 회원만 가능하다. 여러 번 불러도 204")

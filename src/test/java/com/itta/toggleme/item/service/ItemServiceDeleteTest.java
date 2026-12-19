@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
+import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
@@ -41,6 +42,7 @@ class ItemServiceDeleteTest {
             mock(FurnitureTypeRepository.class),
             mock(RoomFurnitureRepository.class),
             imageService,
+            mock(ImageAnalysisRepository.class),
             mock(ConsentService.class),
             mock(YouTubeOEmbedClient.class),
             mock(PlatformTransactionManager.class),
