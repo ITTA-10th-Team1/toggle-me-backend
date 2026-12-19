@@ -4,6 +4,7 @@ import com.itta.toggleme.member.dto.OnboardingResponse;
 import com.itta.toggleme.member.dto.HandleAvailabilityResponse;
 import com.itta.toggleme.member.dto.MemberDeleteRequest;
 import com.itta.toggleme.member.dto.MemberResponse;
+import com.itta.toggleme.member.dto.MemberProfileImageUpdateRequest;
 import com.itta.toggleme.member.dto.MemberProfileUpdateRequest;
 import com.itta.toggleme.member.dto.NicknameUpdateRequest;
 import com.itta.toggleme.member.service.MemberService;
@@ -17,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -69,6 +71,23 @@ public class MemberController {
     ) {
         return ResponseEntity.ok(memberService.toMyResponse(memberService.updateNickname(
                 Long.valueOf(jwt.getSubject()), request.nickname())));
+    }
+
+    @Operation(summary = "내 프로필 사진 설정",
+            description = "이미지 업로드 URL로 올린 본인 사진을 지정한다. 다른 회원의 사진이나 기록에 쓰인 사진은 400이다.")
+    @PutMapping("/me/profile-image")
+    public ResponseEntity<MemberResponse> updateProfileImage(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody MemberProfileImageUpdateRequest request
+    ) {
+        return ResponseEntity.ok(memberService.updateProfileImage(Long.valueOf(jwt.getSubject()), request.imageKey()));
+    }
+
+    @Operation(summary = "내 프로필 사진 삭제", description = "기본 이미지로 돌아간다. 이미 사진이 없어도 204를 반환한다.")
+    @DeleteMapping("/me/profile-image")
+    public ResponseEntity<Void> deleteProfileImage(@AuthenticationPrincipal Jwt jwt) {
+        memberService.deleteProfileImage(Long.valueOf(jwt.getSubject()));
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "튜토리얼 봤음 처리", description = "온보딩을 마친 회원만 가능하다. 여러 번 불러도 204")

@@ -1,6 +1,9 @@
 package com.itta.toggleme.member.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
+import com.itta.toggleme.image.service.ImageCleanupService;
+import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.LocalAccount;
 import com.itta.toggleme.member.domain.SocialProvider;
@@ -17,6 +20,7 @@ import com.itta.toggleme.member.exception.GuestOnlyException;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.exception.MemberOnboardingAlreadyCompletedException;
 import com.itta.toggleme.member.exception.MemberOnboardingRequiredException;
+import com.itta.toggleme.member.exception.MemberProfileImageInvalidException;
 import com.itta.toggleme.member.exception.MemberProfileRequiredException;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.service.RoomService;
@@ -53,6 +57,9 @@ public class MemberService {
     private final SocialAccountRepository socialAccountRepository;
     private final RoomService roomService;
     private final DisallowedWordFilter disallowedWordFilter;
+    private final ItemRepository itemRepository;
+    private final ImageService imageService;
+    private final ImageCleanupService imageCleanupService;
     private final SecureRandom random = new SecureRandom();
 
     @Transactional
@@ -120,18 +127,20 @@ public class MemberService {
 
     /** 본인에게만 내려주는 응답이다. 이메일이 들어 있으므로 다른 회원 조회에 쓰지 않는다. */
     public MemberResponse toMyResponse(Member member) {
+        String imageKey = member.getProfileObjectKey();
+        String imageUrl = imageKey == null ? null : imageService.createViewUrl(imageKey);
         if (member.isGuest()) {
-            return MemberResponse.of(member, LoginType.GUEST, null);
+            return MemberResponse.of(member, LoginType.GUEST, null, imageUrl);
         }
         Optional<LocalAccount> localAccount = localAccountRepository.findByMemberId(member.getId());
         if (localAccount.isPresent()) {
-            return MemberResponse.of(member, LoginType.LOCAL, localAccount.get().getEmail());
+            return MemberResponse.of(member, LoginType.LOCAL, localAccount.get().getEmail(), imageUrl);
         }
         LoginType loginType = socialAccountRepository.findAllByMemberId(member.getId()).stream()
                 .findFirst()
                 .map(account -> toLoginType(account.getProvider()))
                 .orElse(null);
-        return MemberResponse.of(member, loginType, null);
+        return MemberResponse.of(member, loginType, null, imageUrl);
     }
 
     private LoginType toLoginType(SocialProvider provider) {
@@ -139,6 +148,35 @@ public class MemberService {
             case KAKAO -> LoginType.KAKAO;
             case GOOGLE -> LoginType.GOOGLE;
         };
+    }
+
+    @Transactional
+    public MemberResponse updateProfileImage(Long memberId, String imageKey) {
+        Member member = lockMemberForProfileImageChange(memberId);
+        if (itemRepository.existsByImageKey(imageKey) || !imageService.isUploadedBy(memberId, imageKey)) {
+            throw new MemberProfileImageInvalidException();
+        }
+        String previousKey = member.getProfileObjectKey();
+        if (!imageKey.equals(previousKey)) {
+            member.changeProfileImage(imageKey);
+            imageCleanupService.deleteIfUnusedAfterCommit(memberId, previousKey);
+        }
+        return toMyResponse(member);
+    }
+
+    @Transactional
+    public void deleteProfileImage(Long memberId) {
+        Member member = lockMemberForProfileImageChange(memberId);
+        String imageKey = member.getProfileObjectKey();
+        member.changeProfileImage(null);
+        imageCleanupService.deleteIfUnusedAfterCommit(memberId, imageKey);
+    }
+
+    private Member lockMemberForProfileImageChange(Long memberId) {
+        // 기록 생성·사진 정리와 같은 회원 행을 먼저 잠근다.
+        Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
+        member.requireNotSuspended();
+        return member;
     }
 
     /** 닉네임만 바꾼다. 온보딩 단계와 상관없이 되고, 닉네임은 중복을 허용한다. */

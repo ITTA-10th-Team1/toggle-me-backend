@@ -1,5 +1,7 @@
 package com.itta.toggleme.follow.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 다른 회원(또는 나)의 프로필. 방이 OFF인 회원은 본인에게만 보인다.
  *
@@ -13,6 +15,8 @@ public record MemberProfileResponse(
         long followerCount,
         long followingCount,
         boolean following,
-        boolean roomPublic
+        boolean roomPublic,
+        @Schema(description = "프로필 사진 보기 URL (30분 만료, 사진이 없으면 null)", nullable = true)
+        String profileImageUrl
 ) {
 }
