@@ -44,7 +44,7 @@ class YouTubeDataClientTest {
     private static final String TEST_KEY = "synthetic-api-key-marker";
     private static final String CANONICAL_URL = "https://www.youtube.com/watch?v=" + VIDEO_ID;
     private static final String REQUEST_URL = "https://www.googleapis.com/youtube/v3/videos"
-            + "?part=snippet&id=" + VIDEO_ID + "&key=" + TEST_KEY;
+            + "?part=snippet,contentDetails&id=" + VIDEO_ID + "&key=" + TEST_KEY;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final RestClient.Builder builder = RestClient.builder();
@@ -62,11 +62,52 @@ class YouTubeDataClientTest {
         YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
 
         assertThat(client.findSnippet(VIDEO_ID)).isEqualTo(new YouTubeDataClient.VideoSnippet(
-                "???", "영상 채널", "#nctwish #리쿠 #kpop", List.of("NCT WISH", "리쿠")));
+                "???", "영상 채널", "#nctwish #리쿠 #kpop", List.of("NCT WISH", "리쿠"), false));
         var counter = registry.get("external.api.calls").counter();
         assertThat(counter.getId().getTags()).containsExactlyInAnyOrder(
                 Tag.of("provider", "youtube"), Tag.of("api", "videos.list"));
         assertThat(counter.count()).isEqualTo(1.0);
+        server.verify();
+    }
+
+    @Test
+    void ytRating이_ytAgeRestricted이면_연령_제한으로_파싱한다() {
+        server.expect(requestTo(REQUEST_URL))
+                .andRespond(withSuccess("""
+                        {"items":[{"snippet":{"title":"연령 제한 영상","channelTitle":"채널"},
+                          "contentDetails":{"contentRating":{"ytRating":"ytAgeRestricted"}}}]}
+                        """, MediaType.APPLICATION_JSON));
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        YouTubeDataClient.VideoSnippet snippet = client.findSnippet(VIDEO_ID);
+        assertThat(snippet).isEqualTo(new YouTubeDataClient.VideoSnippet(
+                "연령 제한 영상", "채널", null, null, true));
+        server.verify();
+    }
+
+    @Test
+    void ytRating이_없으면_일반_영상으로_파싱한다() {
+        server.expect(requestTo(REQUEST_URL))
+                .andRespond(withSuccess("""
+                        {"items":[{"snippet":{"title":"일반 영상","channelTitle":"채널"},
+                          "contentDetails":{"contentRating":{"kmrbRating":"kmrbAll"}}}]}
+                        """, MediaType.APPLICATION_JSON));
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        assertThat(client.findSnippet(VIDEO_ID).ageRestricted()).isFalse();
+        server.verify();
+    }
+
+    @Test
+    void contentRating이_없어도_일반_영상으로_파싱한다() {
+        server.expect(requestTo(REQUEST_URL))
+                .andRespond(withSuccess("""
+                        {"items":[{"snippet":{"title":"일반 영상","channelTitle":"채널"},
+                          "contentDetails":{}}]}
+                        """, MediaType.APPLICATION_JSON));
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        assertThat(client.findSnippet(VIDEO_ID).ageRestricted()).isFalse();
         server.verify();
     }
 

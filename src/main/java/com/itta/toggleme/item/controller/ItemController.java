@@ -43,7 +43,8 @@ public class ItemController {
     private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "아이템 기록 저장 (TV는 사진 또는 유튜브 링크, 다른 가구는 사진, 태그 0~3개)")
+    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 선택, 태그 0~3개)",
+            description = "TV 기록에 붙이는 유튜브 링크가 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
             @AuthenticationPrincipal Jwt jwt,
@@ -53,7 +54,8 @@ public class ItemController {
                 .body(itemService.create(memberId(jwt), request));
     }
 
-    @Operation(summary = "TV 유튜브 링크 미리보기와 태그 추천 (회원당 하루 30회)")
+    @Operation(summary = "TV 유튜브 링크 미리보기와 태그 추천 (회원당 하루 30회)",
+            description = "유튜브 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping("/link-preview")
     public ResponseEntity<ItemLinkPreviewResponse> previewLink(
             @AuthenticationPrincipal Jwt jwt,
@@ -104,7 +106,8 @@ public class ItemController {
     }
 
     @Operation(summary = "기록 상세 조회 (본인 기록)",
-            description = "analysisId는 이 기록 사진의 완료된 AI 분석 번호로 POST /api/v1/images/analysis/{analysisId}/reports에 쓴다. 분석이 없거나 링크 기록이면 null")
+            description = "analysisId는 이 기록 사진의 완료된 AI 분석 번호로 "
+                    + "POST /api/v1/images/analysis/{analysisId}/reports에 쓴다. 사진 또는 분석이 없으면 null")
     @GetMapping("/{itemId}")
     public ResponseEntity<ItemResponse> getDetail(@AuthenticationPrincipal Jwt jwt, @PathVariable Long itemId) {
         return ResponseEntity.ok(itemService.getDetail(memberId(jwt), itemId));
@@ -113,7 +116,7 @@ public class ItemController {
     @Operation(summary = "기록 추천 (저장 안 함, 회원당 하루 10회)",
             description = "냉장고: 비슷한 음식 name·imageUrl / 책장: 책 title·authors·thumbnail·url / 거울: 쇼핑 검색어 query(링크는 앱이 만든다) / "
                     + "TV: 비슷한 작품 title·imageUrl(포스터, 사진으로 기록한 것만) / 화장대: 화장품 name·imageUrl. "
-                    + "상자와 링크로 기록한 TV는 400 ITEM_RECOMMENDATION_UNSUPPORTED")
+                    + "상자와 링크만 기록한 TV는 400 ITEM_RECOMMENDATION_UNSUPPORTED")
     @PostMapping("/{itemId}/recommendations")
     public ResponseEntity<List<RecommendationResponse>> recommend(
             @AuthenticationPrincipal Jwt jwt,
