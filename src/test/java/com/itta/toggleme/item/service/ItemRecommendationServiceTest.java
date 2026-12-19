@@ -14,7 +14,11 @@ import com.itta.toggleme.item.client.KakaoBookSearchException;
 import com.itta.toggleme.item.client.NaverImageClient;
 import com.itta.toggleme.item.client.NaverSearchException;
 import com.itta.toggleme.item.dto.BookRecommendationResponse;
+import com.itta.toggleme.item.client.NaverImageClient.ImageResult;
+import com.itta.toggleme.item.dto.ContentRecommendationResponse;
+import com.itta.toggleme.item.dto.CosmeticRecommendationResponse;
 import com.itta.toggleme.item.dto.FoodRecommendationResponse;
+import com.itta.toggleme.item.dto.ShoppingRecommendationResponse;
 import com.itta.toggleme.item.dto.RecommendationResponse;
 import com.itta.toggleme.item.exception.ItemRecommendationFailedException;
 import com.itta.toggleme.item.exception.ItemRecommendationTagRequiredException;
@@ -31,12 +35,14 @@ class ItemRecommendationServiceTest {
     private final FoodRecommender foodRecommender = mock(FoodRecommender.class);
     private final BookRecommender bookRecommender = mock(BookRecommender.class);
     private final NaverImageClient naverImageClient = mock(NaverImageClient.class);
+    private final SimilarItemRecommender similarItemRecommender = mock(SimilarItemRecommender.class);
     private final KakaoBookClient kakaoBookClient = mock(KakaoBookClient.class);
     private final ItemRecommendationLimiter limiter = mock(ItemRecommendationLimiter.class);
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 6);
 
     private final ItemRecommendationService service =
-            new ItemRecommendationService(itemService, foodRecommender, bookRecommender, naverImageClient, kakaoBookClient, limiter);
+            new ItemRecommendationService(itemService, foodRecommender, bookRecommender, similarItemRecommender,
+                    naverImageClient, kakaoBookClient, limiter);
 
     @BeforeEach
     void setUp() {
@@ -95,12 +101,89 @@ class ItemRecommendationServiceTest {
     }
 
     @Test
-    void 냉장고가_아니면_횟수를_쓰지_않고_거절한다() {
+    void 추천하지_않는_가구는_횟수를_쓰지_않고_거절한다() {
         given(itemService.getRecommendationSource(1L, 5L))
-                .willReturn(new ItemRecommendationSource("mirror", List.of("코트")));
+                .willReturn(new ItemRecommendationSource("box", List.of("코트")));
 
         assertThatThrownBy(() -> service.recommend(1L, 5L)).isInstanceOf(ItemRecommendationUnsupportedException.class);
         verify(limiter, never()).acquire(1L);
+    }
+
+    @Test
+    void 거울은_AI가_만든_쇼핑_검색어를_그대로_돌려준다() {
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("mirror", List.of("코트")));
+        given(similarItemRecommender.recommend(SimilarItemRecommender.Kind.MIRROR_SHOPPING, List.of("코트")))
+                .willReturn(List.of("가을 베이지 트렌치코트", "겨울 울 롱코트"));
+
+        assertThat(service.recommend(1L, 5L)).containsExactly(
+                new ShoppingRecommendationResponse("가을 베이지 트렌치코트"),
+                new ShoppingRecommendationResponse("겨울 울 롱코트"));
+        verify(limiter).acquire(1L);
+    }
+
+    @Test
+    void TV는_이미지_제목에_작품_이름이_있는_포스터만_붙이고_지어낸_작품은_뺀다() {
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("tv", List.of("스릴러")));
+        given(similarItemRecommender.recommend(SimilarItemRecommender.Kind.TV_CONTENT, List.of("스릴러")))
+                .willReturn(List.of("기생충", "없는 영화 제목"));
+        given(naverImageClient.searchImages("기생충 포스터", 10)).willReturn(List.of(
+                new ImageResult("봉준호 감독 인터뷰", "https://img/other.jpg"),
+                new ImageResult("영화 기생충 공식 포스터", "https://img/1.jpg")));
+        given(naverImageClient.searchImages("없는 영화 제목 포스터", 10)).willReturn(List.of(
+                new ImageResult("전혀 다른 영화", "https://img/2.jpg")));
+
+        assertThat(service.recommend(1L, 5L))
+                .containsExactly(new ContentRecommendationResponse("기생충", "https://img/1.jpg"));
+    }
+
+    @Test
+    void 링크로_기록한_TV는_횟수를_쓰지_않고_거절한다() {
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("tv", List.of("스릴러"), true));
+
+        assertThatThrownBy(() -> service.recommend(1L, 5L)).isInstanceOf(ItemRecommendationUnsupportedException.class);
+        verify(limiter, never()).acquire(1L);
+    }
+
+    @Test
+    void 화장대는_제품_이름이_제목에_있는_사진만_붙인다_띄어쓰기와_대소문자는_무시한다() {
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("vanity", List.of("수분크림")));
+        given(similarItemRecommender.recommend(SimilarItemRecommender.Kind.COSMETIC, List.of("수분크림")))
+                .willReturn(List.of("라네즈 워터뱅크 크림", "Some Brand Cream"));
+        given(naverImageClient.searchImages("라네즈 워터뱅크 크림", 10)).willReturn(List.of(
+                new ImageResult("라네즈워터뱅크크림 50ml", "https://img/1.jpg")));
+        given(naverImageClient.searchImages("Some Brand Cream", 10)).willReturn(List.of(
+                new ImageResult("다른 화장품 후기", "https://img/2.jpg")));
+
+        assertThat(service.recommend(1L, 5L))
+                .containsExactly(new CosmeticRecommendationResponse("라네즈 워터뱅크 크림", "https://img/1.jpg"));
+    }
+
+    @Test
+    void 화장대_검색이_모두_장애로_실패하면_횟수를_돌려주고_실패로_알린다() {
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("vanity", List.of("수분크림")));
+        given(similarItemRecommender.recommend(SimilarItemRecommender.Kind.COSMETIC, List.of("수분크림")))
+                .willReturn(List.of("라네즈 워터뱅크 크림"));
+        given(naverImageClient.searchImages(anyString(), org.mockito.ArgumentMatchers.anyInt()))
+                .willThrow(new NaverSearchException(new RuntimeException()));
+
+        assertThatThrownBy(() -> service.recommend(1L, 5L)).isInstanceOf(ItemRecommendationFailedException.class);
+        verify(limiter).release(1L, TODAY);
+    }
+
+    @Test
+    void TV_추천이_비어_있으면_장애로_보고_횟수를_돌려준다() {
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("tv", List.of("스릴러")));
+        given(similarItemRecommender.recommend(SimilarItemRecommender.Kind.TV_CONTENT, List.of("스릴러")))
+                .willReturn(List.of());
+
+        assertThatThrownBy(() -> service.recommend(1L, 5L)).isInstanceOf(ItemRecommendationFailedException.class);
+        verify(limiter).release(1L, TODAY);
     }
 
     @Test
