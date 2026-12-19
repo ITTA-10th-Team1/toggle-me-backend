@@ -2,6 +2,7 @@ package com.itta.toggleme.item.service;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.image.service.ImageCleanupService;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
 import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
@@ -44,19 +45,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 // 모든 가구의 아이템 등록·조회·수정·삭제가 거치는 곳. 가구별 규칙은 ItemRecordHandler로 분기한다
-@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class ItemService {
@@ -73,6 +70,7 @@ public class ItemService {
     private final FurnitureTypeRepository furnitureTypeRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
+    private final ImageCleanupService imageCleanupService;
     private final ImageAnalysisRepository imageAnalysisRepository;
     private final YouTubeDataClient youTubeDataClient;
     private final YouTubeOEmbedClient youTubeOEmbedClient;
@@ -88,6 +86,7 @@ public class ItemService {
             FurnitureTypeRepository furnitureTypeRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
+            ImageCleanupService imageCleanupService,
             ImageAnalysisRepository imageAnalysisRepository,
             YouTubeDataClient youTubeDataClient,
             YouTubeOEmbedClient youTubeOEmbedClient,
@@ -101,6 +100,7 @@ public class ItemService {
         this.furnitureTypeRepository = furnitureTypeRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
+        this.imageCleanupService = imageCleanupService;
         this.imageAnalysisRepository = imageAnalysisRepository;
         this.youTubeDataClient = youTubeDataClient;
         this.youTubeOEmbedClient = youTubeOEmbedClient;
@@ -177,11 +177,16 @@ public class ItemService {
         if (handler != null) {
             handler.validate(memberId, furnitureType, request);
         }
-        requireUnusedImage(request.imageKey());
+        String imageKey = request.imageKey();
+        if (imageKey.equals(member.getProfileObjectKey())) {
+            throw new ItemImageInvalidException();
+        }
+        requireUnusedImage(imageKey);
+        // ponytail: S3 확인 뒤 옛 프로필 키가 삭제될 수 있다. 필요하면 정리 예정 키를 DB에 표시해 재사용을 막는다.
 
         // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
         ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
-        Item item = Item.record(member, furnitureType, recordedOn, request.imageKey(), request.memo(), visibility);
+        Item item = Item.record(member, furnitureType, recordedOn, imageKey, request.memo(), visibility);
         if (media.link() != null) {
             item.attachYouTubeLink(media.link(), media.title());
         }
@@ -300,23 +305,7 @@ public class ItemService {
     public void delete(Long memberId, Long itemId) {
         Item item = findMyItem(memberId, itemId);
         itemRepository.delete(item);
-        // DB 삭제가 확정된 뒤에 S3 파일을 지운다. 롤백되면 사진은 남는다
-        String imageKey = item.getImageKey();
-        if (imageKey == null) {
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                // DB는 이미 지워졌으므로 S3 삭제가 실패해도 오류로 응답하지 않는다(앱이 재시도하면 404가 된다).
-                // 사진 키는 로그에 남기지 않는다
-                try {
-                    imageService.delete(imageKey);
-                } catch (RuntimeException e) {
-                    log.warn("Item image delete failed: {}", e.getClass().getSimpleName());
-                }
-            }
-        });
+        imageCleanupService.deleteIfUnusedAfterCommit(memberId, item.getImageKey());
     }
 
     // 방에 켜진 가구에 기록한다. 박스를 방에 둘 때 이 예외를 지운다

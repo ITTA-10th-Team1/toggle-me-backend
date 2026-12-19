@@ -10,12 +10,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.itta.toggleme.global.validation.DisallowedWordFilter;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
+import com.itta.toggleme.image.service.ImageCleanupService;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
+import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.RoomFurnitureRepository;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -35,17 +38,20 @@ class ItemServiceDeleteTest {
 
     private final ItemRepository itemRepository = mock(ItemRepository.class);
     private final ImageService imageService = mock(ImageService.class);
+    private final MemberRepository memberRepository = mock(MemberRepository.class);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final ItemService itemService = new ItemService(
             itemRepository,
             mock(ItemTagRepository.class),
-            mock(MemberRepository.class),
+            memberRepository,
             mock(FurnitureTypeRepository.class),
             mock(RoomFurnitureRepository.class),
             imageService,
+            new ImageCleanupService(memberRepository, itemRepository, imageService, transactionManager),
             mock(ImageAnalysisRepository.class),
             mock(YouTubeDataClient.class),
             mock(YouTubeOEmbedClient.class),
-            mock(PlatformTransactionManager.class),
+            transactionManager,
             mock(DisallowedWordFilter.class),
             List.of()
     );
@@ -53,6 +59,8 @@ class ItemServiceDeleteTest {
     @BeforeEach
     void setUp() {
         TransactionSynchronizationManager.initSynchronization();
+        given(memberRepository.findByIdForUpdate(7L)).willReturn(Optional.of(mock(Member.class)));
+        given(transactionManager.getTransaction(any())).willReturn(new SimpleTransactionStatus());
         Item item = mock(Item.class);
         given(item.getImageKey()).willReturn(IMAGE_KEY);
         given(itemRepository.findByIdAndMemberId(1L, 7L)).willReturn(Optional.of(item));

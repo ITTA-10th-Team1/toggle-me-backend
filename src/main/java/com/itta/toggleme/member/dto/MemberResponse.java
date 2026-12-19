@@ -2,6 +2,7 @@ package com.itta.toggleme.member.dto;
 
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.domain.OnboardingStep;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
 /**
@@ -18,9 +19,11 @@ public record MemberResponse(
         boolean guest,
         Instant createdAt,
         LoginType loginType,
-        String email
+        String email,
+        @Schema(description = "프로필 사진 보기 URL (30분 만료, 사진이 없으면 null)", nullable = true)
+        String profileImageUrl
 ) {
-    public static MemberResponse of(Member member, LoginType loginType, String email) {
+    public static MemberResponse of(Member member, LoginType loginType, String email, String profileImageUrl) {
         return new MemberResponse(
                 member.getId(),
                 member.getHandle(),
@@ -31,7 +34,8 @@ public record MemberResponse(
                 member.isGuest(),
                 member.getCreatedAt(),
                 loginType,
-                email
+                email,
+                profileImageUrl
         );
     }
 }

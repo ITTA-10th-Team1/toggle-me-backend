@@ -86,6 +86,10 @@ public class Member extends BaseTimeEntity {
         this.nickname = nickname;
     }
 
+    public void changeProfileImage(String imageKey) {
+        this.profileObjectKey = imageKey;
+    }
+
     public void requireNotSuspended() {
         if (status == MemberStatus.SUSPENDED) {
             throw new MemberSuspendedException();

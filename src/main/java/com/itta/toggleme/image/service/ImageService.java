@@ -18,6 +18,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 
@@ -66,8 +67,12 @@ public class ImageService {
         try {
             s3Client.headObject(request -> request.bucket(properties.bucket()).key(key));
             return true;
-        } catch (NoSuchKeyException e) {
-            return false;
+        } catch (S3Exception e) {
+            // HEAD는 없는 키에 대해 버킷 목록 권한에 따라 403 또는 404를 반환한다.
+            if (e instanceof NoSuchKeyException || e.statusCode() == 403 || e.statusCode() == 404) {
+                return false;
+            }
+            throw e;
         }
     }
 
