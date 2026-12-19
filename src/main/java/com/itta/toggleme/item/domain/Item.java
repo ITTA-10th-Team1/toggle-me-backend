@@ -108,10 +108,14 @@ public class Item extends BaseTimeEntity {
             ItemVisibility visibility
     ) {
         Item item = new Item(member, furnitureType, recordedOn, null, memo, visibility);
-        item.linkUrl = link.url();
-        item.linkTitle = title;
-        item.linkThumbnailUrl = link.thumbnailUrl();
+        item.attachYouTubeLink(link, title);
         return item;
+    }
+
+    public void attachYouTubeLink(YouTubeLink link, String title) {
+        this.linkUrl = link.url();
+        this.linkTitle = title;
+        this.linkThumbnailUrl = link.thumbnailUrl();
     }
 
     public void hide(ItemHiddenReason reason) {
