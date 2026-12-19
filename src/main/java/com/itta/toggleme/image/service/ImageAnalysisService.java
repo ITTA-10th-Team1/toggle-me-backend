@@ -40,6 +40,7 @@ public class ImageAnalysisService {
     private static final int MAX_PENDING_PER_MEMBER = 3;
     // Gemini 비용 보호를 위해 실패한 분석도 하루 제한에 포함한다
     static final int DAILY_LIMIT = 30;
+    static final int GUEST_DAILY_LIMIT = 5;
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final ImageService imageService;
@@ -74,9 +75,12 @@ public class ImageAnalysisService {
         if (!reusable.isEmpty()) {
             return ImageAnalysisResponse.from(reusable.getFirst());
         }
+        // 탈퇴 뒤 남은 Access Token(최대 30분)으로 요청하면 FK 오류(500) 대신 404로 끝낸다
+        Member member = memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
+        int dailyLimit = member.isGuest() ? GUEST_DAILY_LIMIT : DAILY_LIMIT;
         Instant startOfToday = LocalDate.now(SERVICE_ZONE).atStartOfDay(SERVICE_ZONE).toInstant();
         // ponytail: 아래 진행 중 확인과 같이 확인과 저장 사이 동시 요청은 한두 건 넘을 수 있다
-        if (imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(memberId, startOfToday) >= DAILY_LIMIT) {
+        if (imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(memberId, startOfToday) >= dailyLimit) {
             throw new ImageAnalysisDailyLimitExceededException();
         }
         // 대기열은 모든 회원이 함께 쓰므로 한 회원이 독점하지 못하게 한다.
@@ -91,8 +95,6 @@ public class ImageAnalysisService {
         if (executor.getThreadPoolExecutor().getQueue().remainingCapacity() == 0) {
             throw new ImageAnalysisBusyException();
         }
-        // 탈퇴 뒤 남은 Access Token(최대 30분)으로 요청하면 FK 오류(500) 대신 404로 끝낸다
-        Member member = memberRepository.findById(memberId).orElseThrow(MemberNotFoundException::new);
         ImageAnalysis analysis = imageAnalysisRepository.save(
                 ImageAnalysis.request(member, imageKey, furnitureType));
         Long analysisId = analysis.getId();
