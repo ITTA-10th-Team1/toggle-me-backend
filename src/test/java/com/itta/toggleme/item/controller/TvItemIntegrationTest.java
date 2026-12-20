@@ -26,8 +26,11 @@ import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient.OEmbedResponse;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.repository.ItemRepository;
+import com.itta.toggleme.member.ConsentFixtures;
+import com.itta.toggleme.member.domain.ConsentType;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
@@ -37,6 +40,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +92,9 @@ class TvItemIntegrationTest {
     private FurnitureTypeRepository furnitureTypeRepository;
 
     @Autowired
+    private ConsentService consentService;
+
+    @Autowired
     private RoomService roomService;
 
     @Autowired
@@ -125,9 +132,26 @@ class TvItemIntegrationTest {
     void setUp() {
         member = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
+        consentService.agree(member.getId(), Set.of(ConsentType.AI_PHOTO));
         bearer = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
         roomService.createRoomWithAllFurniture(member);
         tvId = furnitureTypeRepository.findByCode(FurnitureType.TV_CODE).orElseThrow().getId();
+    }
+
+    @Test
+    void 필수_동의를_하지_않았으면_링크를_저장하지_않고_유튜브도_부르지_않는다() throws Exception {
+        member = memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        bearer = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
+        roomService.createRoomWithAllFurniture(member);
+
+        long before = itemRepository.count();
+        create(tvId, photoFields("images/" + member.getId() + "/tv.jpg") + LINK_FIELDS)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
+        assertThat(itemRepository.count()).isEqualTo(before);
+        verifyNoInteractions(youTubeOEmbedClient, imageService);
     }
 
     @Test
@@ -146,7 +170,7 @@ class TvItemIntegrationTest {
         String created = create(tvId, photoFields(imageKey) + LINK_FIELDS + ",\"tags\":[\" #영상 \"]")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.tags[0]").value("영상"))
                 .andExpect(jsonPath("$.analysisId").value(nullValue()))
@@ -156,13 +180,13 @@ class TvItemIntegrationTest {
         Item item = itemRepository.findById(id.longValue()).orElseThrow();
         assertThat(item.getImageKey()).isEqualTo(imageKey);
         assertThat(item.getLinkUrl()).isEqualTo(CANONICAL_LINK);
-        assertThat(item.getLinkTitle()).isEqualTo(TITLE);
+        assertThat(item.getLinkTitle()).isNull();
         assertThat(item.getLinkThumbnailUrl()).isEqualTo(THUMBNAIL);
         mockMvc.perform(get("/api/v1/items/{id}", id).header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.analysisId").value(analysisId));
         verify(imageService).isUploadedBy(member.getId(), imageKey);
         verify(youTubeDataClient).findSnippet(VIDEO_ID);
@@ -170,22 +194,18 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void Data_API가_실패하면_oEmbed_제목으로_저장한다() throws Exception {
+    void Data_API가_실패해도_제목_없이_사진과_링크를_저장한다() throws Exception {
         String imageKey = uploadedPhoto();
         given(youTubeDataClient.findSnippet(VIDEO_ID)).willReturn(null);
-        given(youTubeOEmbedClient.findTitle(CANONICAL_LINK)).willAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return TITLE;
-        });
 
         create(tvId, photoFields(imageKey) + LINK_FIELDS)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.imageUrl").value("https://view/" + imageKey));
 
         verify(youTubeDataClient).findSnippet(VIDEO_ID);
-        verify(youTubeOEmbedClient).findTitle(CANONICAL_LINK);
+        verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
@@ -358,7 +378,8 @@ class TvItemIntegrationTest {
         create(tvId, photoFields("images/test.jpg") + LINK_FIELDS)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
-        verify(youTubeOEmbedClient, times(9)).findTitle(CANONICAL_LINK);
+        verify(youTubeDataClient, times(9)).findSnippet(VIDEO_ID);
+        verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
@@ -403,22 +424,27 @@ class TvItemIntegrationTest {
     }
 
     @Test
-    void 자동_분석은_활성_TV를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+    void 자동_분석은_활성_TV와_화장대를_후보로_저장하고_가구_ID를_채운다() throws Exception {
+        Long vanityId = furnitureTypeRepository.findByCode("vanity").orElseThrow().getId();
         analyzePhoto(null, """
                 {"candidates":[
                   {"furniture":"tv","tags":["드라마"],"searchQueries":["버릴 검색어"]},
-                  {"furniture":"vanity","tags":["화장품"],"searchQueries":[]}
+                  {"furniture":"vanity","tags":["화장품"],"searchQueries":["버릴 검색어"]}
                 ]}
                 """)
-                .andExpect(jsonPath("$.result.candidates.length()").value(1))
+                .andExpect(jsonPath("$.result.candidates.length()").value(2))
                 .andExpect(jsonPath("$.result.candidates[0].furnitureCode").value("tv"))
                 .andExpect(jsonPath("$.result.candidates[0].furnitureTypeId").value(tvId))
                 .andExpect(jsonPath("$.result.candidates[0].tags[0]").value("#드라마"))
-                .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty());
+                .andExpect(jsonPath("$.result.candidates[0].searchQueries").isEmpty())
+                .andExpect(jsonPath("$.result.candidates[1].furnitureCode").value("vanity"))
+                .andExpect(jsonPath("$.result.candidates[1].furnitureTypeId").value(vanityId))
+                .andExpect(jsonPath("$.result.candidates[1].tags[0]").value("#화장품"))
+                .andExpect(jsonPath("$.result.candidates[1].searchQueries").isEmpty());
 
         assertThat(photoAnalysisPrompt())
                 .contains("- tv: TV에 기록하는 영상 콘텐츠 사진이다")
-                .doesNotContain("- vanity:");
+                .contains("- vanity: 화장대에 기록하는 화장품·뷰티 제품 사진이다");
     }
 
     // 비활성 상태의 동작을 검증할 때만 TV를 끈다. 테스트 트랜잭션이 롤백한다.

@@ -26,7 +26,9 @@ import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.domain.YouTubeLink;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.member.domain.LocalAccount;
+import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.member.domain.SocialAccount;
 import com.itta.toggleme.member.domain.SocialProvider;
 import com.itta.toggleme.member.repository.LocalAccountRepository;
@@ -99,6 +101,9 @@ class ReportBlockIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwords;
+
+    @Autowired
+    private ConsentService consentService;
 
     @Autowired
     private RoomService rooms;
@@ -523,6 +528,7 @@ class ReportBlockIntegrationTest {
         String suffix = UUID.randomUUID().toString().substring(0, 12).replace("-", "");
         Member member = members.save(Member.create("test_" + suffix, "토글러"));
         memberIds.add(member.getId());
+        ConsentFixtures.agreeRequired(consentService, member.getId());
         if (withRoom) {
             rooms.createRoomWithAllFurniture(member);
         }
