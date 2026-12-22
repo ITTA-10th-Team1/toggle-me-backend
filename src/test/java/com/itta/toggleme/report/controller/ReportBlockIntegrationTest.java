@@ -388,11 +388,70 @@ class ReportBlockIntegrationTest {
         assertRoomItems(viewer, 0);
         assertRoomItems(owner, 1);
         admin(post(ADMIN_REPORTS + "/" + firstReport + "/dismiss")).andExpect(status().isNoContent());
-        assertThat(reportStatus(firstReport)).isEqualTo("DISMISSED");
+        assertThat(reportStatus(firstReport)).isEqualTo("HIDDEN");
         assertThat(reportStatus(secondReport)).isEqualTo("HIDDEN");
         assertThat(hiddenReason(itemId)).isEqualTo("ADMIN");
         admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isNoContent());
         assertRoomItems(viewer, 1);
+    }
+
+    @Test
+    void 숨김_처리된_신고를_기각해도_신고와_대상_상태가_바뀌지_않는다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        reportItem(viewer, itemId, "SPAM").andExpect(status().isNoContent());
+        long itemReportId = reportId(viewer);
+        admin(post(ADMIN_REPORTS + "/" + itemReportId + "/hide")).andExpect(status().isNoContent());
+
+        admin(post(ADMIN_REPORTS + "/" + itemReportId + "/dismiss")).andExpect(status().isNoContent());
+        assertThat(reportStatus(itemReportId)).isEqualTo("HIDDEN");
+        assertThat(hiddenReason(itemId)).isEqualTo("ADMIN");
+        assertRoomItems(viewer, 0);
+
+        Member memberReporter = member(true);
+        reportMember(memberReporter, owner, "OTHER").andExpect(status().isNoContent());
+        long memberReportId = reportId(memberReporter);
+        admin(post(ADMIN_REPORTS + "/" + memberReportId + "/hide")).andExpect(status().isNoContent());
+
+        admin(post(ADMIN_REPORTS + "/" + memberReportId + "/dismiss")).andExpect(status().isNoContent());
+        assertThat(reportStatus(memberReportId)).isEqualTo("HIDDEN");
+        assertThat(jdbc.queryForObject("select status from member where id = ?", String.class, owner.getId()))
+                .isEqualTo("SUSPENDED");
+        as(memberReporter, get(memberPath(owner))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 대기_신고_기각은_기존대로_동작하고_이미_기각된_신고를_다시_기각해도_상태가_유지된다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        Member second = member(true);
+        Member third = member(true);
+        reportItem(viewer, itemId, "SPAM").andExpect(status().isNoContent());
+        reportItem(second, itemId, "HATE").andExpect(status().isNoContent());
+        reportItem(third, itemId, "OTHER").andExpect(status().isNoContent());
+        assertThat(hiddenReason(itemId)).isEqualTo("AUTO");
+
+        long itemReportId = reportId(third);
+        admin(post(ADMIN_REPORTS + "/" + itemReportId + "/dismiss")).andExpect(status().isNoContent());
+        assertThat(reportStatus(itemReportId)).isEqualTo("DISMISSED");
+        assertThat(hiddenReason(itemId)).isNull();
+        assertRoomItems(viewer, 1);
+
+        admin(post(ADMIN_REPORTS + "/" + itemReportId + "/dismiss")).andExpect(status().isNoContent());
+        assertThat(reportStatus(itemReportId)).isEqualTo("DISMISSED");
+        assertThat(hiddenReason(itemId)).isNull();
+
+        Member memberReporter = member(true);
+        reportMember(memberReporter, owner, "OTHER").andExpect(status().isNoContent());
+        long memberReportId = reportId(memberReporter);
+
+        admin(post(ADMIN_REPORTS + "/" + memberReportId + "/dismiss")).andExpect(status().isNoContent());
+        assertThat(reportStatus(memberReportId)).isEqualTo("DISMISSED");
+        assertThat(jdbc.queryForObject("select status from member where id = ?", String.class, owner.getId()))
+                .isEqualTo("ACTIVE");
+
+        admin(post(ADMIN_REPORTS + "/" + memberReportId + "/dismiss")).andExpect(status().isNoContent());
+        assertThat(reportStatus(memberReportId)).isEqualTo("DISMISSED");
+        assertThat(jdbc.queryForObject("select status from member where id = ?", String.class, owner.getId()))
+                .isEqualTo("ACTIVE");
     }
 
     @Test

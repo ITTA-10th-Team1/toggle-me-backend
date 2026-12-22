@@ -20,7 +20,7 @@ public class RefreshTokenCleanupScheduler {
             int deleted = cleanupService.deleteExpired(Instant.now());
             log.info("만료된 refresh token 정리 deleted={}", deleted);
         } catch (RuntimeException e) {
-            log.warn("만료된 refresh token 정리 실패 cause={}", e.getClass().getSimpleName());
+            log.warn("만료된 refresh token 정리 실패", e);
         }
     }
 }
