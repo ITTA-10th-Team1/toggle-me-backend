@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -66,7 +67,23 @@ class DashboardControllerTest {
 
         mockMvc.perform(get("/admin.html").with(httpBasic("dashboard", "secret")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("id=\"members\"")));
+                .andExpect(content().string(containsString("id=\"members\"")))
+                .andExpect(content().string(containsString("href=\"#overview\"")))
+                .andExpect(content().string(containsString("href=\"#users\"")))
+                .andExpect(content().string(containsString("href=\"#reports\"")))
+                .andExpect(content().string(containsString("href=\"#ai\"")))
+                .andExpect(content().string(containsString("href=\"#errors\"")));
+    }
+
+    @Test
+    void 로고는_관리자_인증이_있어야_접근할_수_있다() throws Exception {
+        mockMvc.perform(get("/admin-logo.png"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/admin-logo.png").with(httpBasic("dashboard", "wrong")))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/admin-logo.png").with(httpBasic("dashboard", "secret")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
     }
 
     @Test

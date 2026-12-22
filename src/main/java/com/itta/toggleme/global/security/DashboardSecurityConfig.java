@@ -48,7 +48,7 @@ public class DashboardSecurityConfig {
         }
 
         List<String> paths = new ArrayList<>(List.of(
-                "/admin.html", "/api/v1/admin/dashboard", "/api/v1/admin/dashboard/recent-errors",
+                "/admin.html", "/admin-logo.png", "/api/v1/admin/dashboard", "/api/v1/admin/dashboard/recent-errors",
                 "/actuator/prometheus", "/api/v1/admin/reports", "/api/v1/admin/reports/**", "/api/v1/admin/ai-reports",
                 "/api/v1/admin/items/*/unhide", "/api/v1/admin/members/*/unsuspend"));
         // 관리자 계정이 있는 환경(운영)에서는 swagger도 관리자만 본다. 계정이 없는 로컬은 기본 체인에서 그대로 열린다

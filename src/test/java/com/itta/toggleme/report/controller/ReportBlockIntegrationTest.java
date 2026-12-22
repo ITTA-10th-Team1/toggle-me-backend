@@ -568,9 +568,77 @@ class ReportBlockIntegrationTest {
         long reportId = reportId(viewer);
         String reportPath = ADMIN_REPORTS + "/" + reportId;
         admin(get(ADMIN_REPORTS)).andExpect(jsonPath("$.content[0].target.deleted").value(true))
+                .andExpect(jsonPath("$.content[0].target.restricted").value(false))
                 .andExpect(jsonPath("$.content[0].target.nickname").value("삭제됨"));
         admin(post(reportPath + "/dismiss")).andExpect(status().isNoContent());
         assertThat(reportStatus(reportId)).isEqualTo("DISMISSED");
+    }
+
+    @Test
+    void 관리자_신고_목록은_대상의_숨김과_정지_상태를_restricted로_반환한다() throws Exception {
+        long hiddenItemId = createItem("PUBLIC");
+        Member itemReporter = member(true);
+        reportItem(itemReporter, hiddenItemId, "SPAM").andExpect(status().isNoContent());
+        long itemReportId = reportId(itemReporter);
+
+        admin(get(ADMIN_REPORTS).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", itemReportId)
+                        .value(contains(false)));
+
+        admin(post(ADMIN_REPORTS + "/" + itemReportId + "/hide")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", itemReportId)
+                        .value(contains(true)));
+
+        admin(post(ADMIN + "/items/" + hiddenItemId + "/unhide")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", itemReportId)
+                        .value(contains(false)));
+
+        Member memberReporter = member(true);
+        reportMember(memberReporter, owner, "HATE").andExpect(status().isNoContent());
+        long memberReportId = reportId(memberReporter);
+
+        admin(post(ADMIN_REPORTS + "/" + memberReportId + "/hide")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", memberReportId)
+                        .value(contains(true)));
+
+        admin(post(ADMIN + "/members/" + owner.getId() + "/unsuspend")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", memberReportId)
+                        .value(contains(false)));
+
+        long autoHiddenItemId = createItem("PUBLIC");
+        Member second = member(true);
+        Member third = member(true);
+        reportItem(viewer, autoHiddenItemId, "SPAM").andExpect(status().isNoContent());
+        reportItem(second, autoHiddenItemId, "HATE").andExpect(status().isNoContent());
+        reportItem(third, autoHiddenItemId, "OTHER").andExpect(status().isNoContent());
+        long autoHiddenReportId = reportId(third);
+
+        admin(get(ADMIN_REPORTS).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", autoHiddenReportId)
+                        .value(contains(true)));
+
+        long deletedItemId = createItem("PUBLIC");
+        Member deletedItemReporter = member(true);
+        reportItem(deletedItemReporter, deletedItemId, "OTHER").andExpect(status().isNoContent());
+        long deletedItemReportId = reportId(deletedItemReporter);
+        jdbc.update("delete from item where id = ?", deletedItemId);
+
+        admin(get(ADMIN_REPORTS).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.deleted", deletedItemReportId)
+                        .value(contains(true)))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", deletedItemReportId)
+                        .value(contains(false)));
     }
 
     private void deleteRoom(Long memberId) {
