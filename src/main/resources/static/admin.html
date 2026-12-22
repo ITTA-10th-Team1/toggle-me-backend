@@ -8,203 +8,1481 @@
     <style>
         :root {
             color-scheme: light;
-            --ink: #191f28;
-            --muted: #6b7684;
-            --paper: #f5f6f8;
+            --ink: #171717;
+            --sub: #616161;
+            --line: #e8e4dd;
+            --paper: #faf8f4;
             --surface: #ffffff;
-            --line: #e5e8eb;
-            --accent: #3182f6;
-            --accent-soft: #e8f3ff;
-            --danger: #d63c3c;
+            --or: #ff813b;
+            --orl: #ffe8dc;
+            --bar-members: #4a4a4a;
+            --danger: #c62828;
+            --danger-soft: #fdecec;
         }
 
         * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
 
         body {
             margin: 0;
             background: var(--paper);
             color: var(--ink);
-            font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+            font: 13.5px/1.55 "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
+            letter-spacing: -0.018em;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            text-rendering: optimizeLegibility;
+            word-break: keep-all;
         }
 
-        button, select { font: inherit; }
-        button:focus-visible, select:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+        button, select, input, textarea { font: inherit; color: inherit; }
 
-        main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 40px 0 64px; }
+        a:focus-visible,
+        button:focus-visible,
+        select:focus-visible,
+        input:focus-visible,
+        textarea:focus-visible,
+        summary:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
 
-        header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-        h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
-        h2 { margin: 0 0 4px; font-size: 17px; }
+        .shell {
+            display: grid;
+            grid-template-columns: 184px minmax(0, 1fr);
+            min-height: 100vh;
+        }
+
+        .side {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            overflow-y: auto;
+            background: var(--surface);
+            border-right: 1px solid var(--line);
+            padding: 20px 12px 14px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .brand {
+            padding: 0 8px 20px;
+        }
+
+        .brand img {
+            display: block;
+            width: 122px;
+            height: auto;
+        }
+
+        .brand span {
+            display: block;
+            margin-top: 6px;
+            color: var(--sub);
+            font-size: 13px;
+        }
+
+        .nav {
+            display: grid;
+            gap: 2px;
+        }
+
+        .nav a {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            min-height: 36px;
+            padding: 0 10px;
+            border-radius: 8px;
+            color: var(--sub);
+            font-weight: 500;
+            text-decoration: none;
+            transition: background 120ms ease, color 120ms ease;
+        }
+
+        .nav a:hover {
+            background: var(--paper);
+            color: var(--ink);
+        }
+
+        .nav a[aria-current="page"] {
+            background: var(--orl);
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        .badge {
+            background: var(--or);
+            color: var(--ink);
+            font-size: 11.5px;
+            font-weight: 600;
+            line-height: 19px;
+            min-width: 19px;
+            padding: 0 6px;
+            text-align: center;
+            border-radius: 999px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .badge[data-state="error"] {
+            background: var(--danger);
+            color: var(--surface);
+        }
+
+        .foot {
+            margin-top: auto;
+            padding-top: 24px;
+            display: grid;
+            gap: 2px;
+        }
+
+        .foot p {
+            margin: 0 0 6px 10px;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: #8a857c;
+        }
+
+        .foot a {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 34px;
+            padding: 0 10px;
+            border-radius: 8px;
+            font-size: 13px;
+            color: var(--sub);
+            text-decoration: none;
+            transition: background 120ms ease, color 120ms ease;
+        }
+
+        .foot a:hover {
+            background: var(--paper);
+            color: var(--ink);
+        }
+
+        .main {
+            padding: 24px 28px 48px;
+            min-width: 0;
+            max-width: 1120px;
+            width: 100%;
+        }
+
+        .head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .head-title h1 {
+            margin: 0;
+            font-size: 21px;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            line-height: 1.3;
+        }
+
+        .head-title p {
+            margin: 4px 0 0;
+        }
+
+        h2 {
+            margin: 28px 0 8px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+        }
+
+        h2.first {
+            margin-top: 0;
+        }
+
         p { margin: 0; }
-        .muted { color: var(--muted); font-size: 13px; }
 
-        .controls { display: flex; gap: 8px; }
-        select, button {
-            min-height: 40px;
+        .dim {
+            color: var(--sub);
+            font-size: 12.5px;
+        }
+
+        .subcopy {
+            margin: 0 0 8px;
+        }
+
+        .error-text {
+            color: var(--danger);
+            font-size: 13px;
+        }
+
+        #status {
+            margin-bottom: 12px;
+        }
+
+        #status:empty,
+        #notices-status:empty,
+        #reports-status:empty,
+        #ai-reports-status:empty {
+            display: none;
+        }
+
+        #notices-status,
+        #reports-status,
+        #ai-reports-status {
+            margin-bottom: 10px;
+        }
+
+        .ctl {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .btn,
+        select {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 34px;
+            padding: 5px 11px;
             border: 1px solid var(--line);
             border-radius: 8px;
             background: var(--surface);
             color: var(--ink);
-            padding: 6px 12px;
+            font-size: 13px;
+            text-decoration: none;
+            white-space: nowrap;
             cursor: pointer;
         }
-        button:hover { background: var(--paper); }
-        button:disabled { cursor: wait; opacity: .55; }
 
-        #status { min-height: 20px; margin-bottom: 8px; color: var(--danger); font-size: 14px; }
-
-        .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 0 0 24px; }
-        .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
-        .card dt { color: var(--muted); font-size: 13px; }
-        .card dd { margin: 0; }
-        .card .value { display: block; margin: 6px 0 4px; font-size: 30px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-        .card .caption { color: var(--muted); font-size: 13px; }
-
-        .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
-        .stack { display: grid; gap: 24px; }
-        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-        .errors-panel { margin-top: 24px; }
-        #recent-errors td { white-space: normal; overflow-wrap: anywhere; }
-        .panel > .muted { margin-bottom: 12px; }
-        .reports { margin-bottom: 24px; }
-        .reports-table { overflow-x: auto; }
-        .reports-table td { white-space: normal; overflow-wrap: anywhere; }
-        .reports-table td:last-child { white-space: nowrap; }
-        .reports .controls { margin-top: 12px; align-items: center; }
-        #reports-status, #ai-reports-status { color: var(--danger); }
-
-        table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-        th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
-        tr:last-child td { border-bottom: 0; }
-        th { color: var(--muted); font-size: 13px; font-weight: 500; }
-        .number { text-align: right; }
-        .trend { width: 35%; }
-        .track { height: 6px; border-radius: 3px; background: var(--accent-soft); overflow: hidden; }
-        .bar { width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width 320ms ease-out; }
-
-        @media (max-width: 860px) {
-            .cards { grid-template-columns: 1fr 1fr; }
-            .columns { grid-template-columns: 1fr; }
+        .btn:hover:not(:disabled),
+        select:hover:not(:disabled) {
+            background: var(--paper);
         }
 
-        @media (max-width: 520px) {
-            header { flex-direction: column; align-items: stretch; }
-            .controls select { flex: 1; }
-            .trend { display: none; }
+        .btn.k {
+            background: var(--ink);
+            border-color: var(--ink);
+            color: var(--surface);
         }
 
-        @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+        .btn.k:hover:not(:disabled) {
+            opacity: 0.9;
+            background: var(--ink);
+        }
+
+        .btn:disabled,
+        select:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .box {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(23, 23, 23, 0.025);
+        }
+
+        .todo a {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 16px;
+            border-bottom: 1px solid #f2eee6;
+            color: var(--ink);
+            text-decoration: none;
+            transition: background 120ms ease;
+        }
+
+        .todo a:last-child {
+            border-bottom: 0;
+        }
+
+        .todo a:hover {
+            background: var(--paper);
+        }
+
+        .todo a:first-child {
+            border-radius: 12px 12px 0 0;
+        }
+
+        .todo a:last-child {
+            border-radius: 0 0 12px 12px;
+        }
+
+        .todo a.is-alert {
+            font-weight: 600;
+        }
+
+        .todo a.is-alert .todo-state {
+            color: var(--ink);
+        }
+
+        .todo a.is-error .todo-state {
+            color: var(--danger);
+            font-weight: 600;
+        }
+
+        .kpi {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            margin: 0;
+        }
+
+        .kpi.kpi-3 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .kpi div {
+            padding: 16px 18px;
+            border-left: 1px solid #f0ece4;
+            min-width: 0;
+        }
+
+        .kpi div:first-child {
+            border-left: 0;
+        }
+
+        .kpi dt {
+            color: var(--sub);
+            font-size: 12.5px;
+            font-weight: 500;
+        }
+
+        .kpi dd {
+            margin: 4px 0 0;
+            font-size: 25px;
+            font-weight: 600;
+            letter-spacing: -0.035em;
+            line-height: 1.2;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi small {
+            display: block;
+            margin-top: 4px;
+            font-size: 12px;
+            font-weight: 400;
+            letter-spacing: -0.01em;
+            color: var(--sub);
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px 12px;
+            margin-top: 28px;
+        }
+
+        .row.first {
+            margin-top: 0;
+            margin-bottom: 8px;
+        }
+
+        .row h2 {
+            margin: 0;
+        }
+
+        .notice-section {
+            margin-bottom: 24px;
+        }
+
+        .notice-form {
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            display: grid;
+            gap: 10px;
+        }
+
+        .notice-field {
+            display: grid;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .notice-field label {
+            color: var(--sub);
+            font-size: 12.5px;
+            font-weight: 500;
+        }
+
+        .notice-field input,
+        .notice-field textarea {
+            width: 100%;
+            min-width: 0;
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--ink);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .notice-field textarea {
+            resize: vertical;
+            min-height: 76px;
+        }
+
+        .notice-form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .notice-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .notice-item {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f2eee6;
+        }
+
+        .notice-item:last-child {
+            border-bottom: 0;
+        }
+
+        .notice-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .notice-meta {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+
+        .notice-author {
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .notice-time {
+            color: #76726a;
+            font-size: 12.5px;
+            white-space: nowrap;
+        }
+
+        .notice-delete {
+            min-height: 28px;
+            padding: 3px 10px;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: 500;
+            flex-shrink: 0;
+        }
+
+        .notice-content {
+            margin: 6px 0 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.55;
+        }
+
+        .notice-empty {
+            padding: 18px 16px;
+            text-align: center;
+        }
+
+        .notice-more {
+            padding: 10px 16px;
+            border-top: 1px solid #f2eee6;
+            display: flex;
+            justify-content: center;
+        }
+
+        .subrow {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 12px;
+            margin: 4px 0 10px;
+        }
+
+        .chart-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .seg {
+            display: inline-flex;
+            padding: 2px;
+            border-radius: 8px;
+            background: #efeae1;
+            gap: 2px;
+        }
+
+        .seg-btn {
+            min-height: 26px;
+            padding: 2px 10px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--sub);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+        }
+
+        .seg-btn:hover {
+            color: var(--ink);
+        }
+
+        .seg-btn.is-active {
+            background: var(--surface);
+            color: var(--ink);
+            font-weight: 600;
+            box-shadow: 0 1px 2px rgba(23, 23, 23, 0.08);
+        }
+
+        .key {
+            display: flex;
+            gap: 14px;
+            font-size: 12px;
+            color: var(--sub);
+        }
+
+        .key span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .key i {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+        }
+
+        .swatch-items {
+            background: var(--or);
+        }
+
+        .swatch-members {
+            background: repeating-linear-gradient(
+                -45deg,
+                var(--bar-members),
+                var(--bar-members) 2px,
+                #757575 2px,
+                #757575 4px
+            );
+        }
+
+        .chart-box {
+            padding: 16px 16px 12px;
+            overflow: hidden;
+        }
+
+        .chart-status {
+            margin: 0;
+            padding: 40px 8px;
+            text-align: center;
+        }
+
+        .chart {
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            height: 148px;
+            margin: 0;
+            padding: 6px 0 0;
+            list-style: none;
+            border-bottom: 1px solid var(--line);
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .chart[data-density="medium"] {
+            gap: 2px;
+        }
+
+        .chart[data-density="dense"] {
+            gap: 1px;
+        }
+
+        .chart li {
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            align-items: flex-end;
+            gap: 2px;
+            height: 100%;
+        }
+
+        .chart[data-density="dense"] li {
+            gap: 0;
+        }
+
+        .chart i {
+            display: block;
+            flex: 1 1 0;
+            min-width: 0;
+            border-radius: 3px 3px 0 0;
+            transition: opacity 120ms ease;
+        }
+
+        .chart li:hover i {
+            opacity: 0.85;
+        }
+
+        .chart .b {
+            background: var(--or);
+        }
+
+        .chart .a {
+            background: repeating-linear-gradient(
+                -45deg,
+                var(--bar-members),
+                var(--bar-members) 2px,
+                #757575 2px,
+                #757575 4px
+            );
+        }
+
+        .line-wrap {
+            display: grid;
+            grid-template-columns: 36px minmax(0, 1fr);
+            gap: 10px;
+            align-items: stretch;
+            height: 154px;
+        }
+
+        .line-yaxis {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-align: right;
+            font-size: 11px;
+            color: #8a857c;
+            line-height: 1;
+            padding: 4px 0 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .line-stage {
+            position: relative;
+            min-width: 0;
+            height: 154px;
+            overflow: visible;
+        }
+
+        .line-chart {
+            position: absolute;
+            inset: 0;
+            display: block;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+
+        .line-dots {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .line-dot {
+            position: absolute;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            border: 1.5px solid var(--surface);
+            pointer-events: auto;
+            transition: transform 120ms ease;
+        }
+
+        .line-dot:hover {
+            transform: translate(-50%, -50%) scale(1.45);
+        }
+
+        .line-dot.is-item {
+            background: var(--or);
+        }
+
+        .line-dot.is-member {
+            background: var(--bar-members);
+        }
+
+        .line-hit {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            pointer-events: auto;
+        }
+
+        .line-hit:hover {
+            background: rgba(23, 23, 23, 0.035);
+        }
+
+        .chart-axis {
+            position: relative;
+            height: 20px;
+            margin-top: 8px;
+            font-size: 11px;
+            color: #76726a;
+            font-variant-numeric: tabular-nums;
+            overflow: hidden;
+        }
+
+        .chart-axis.has-yaxis {
+            margin-left: 46px;
+        }
+
+        .chart-axis span {
+            position: absolute;
+            top: 0;
+            white-space: nowrap;
+            transform: translateX(-50%);
+        }
+
+        .chart-axis span.is-first {
+            left: 0 !important;
+            transform: none;
+        }
+
+        .chart-axis span.is-last {
+            left: auto !important;
+            right: 0;
+            transform: none;
+        }
+
+        .daily-details {
+            margin-top: 10px;
+        }
+
+        .daily-details summary {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            color: var(--sub);
+            font-size: 13px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .daily-details summary:hover {
+            color: var(--ink);
+        }
+
+        .daily-details[open] summary {
+            margin-bottom: 8px;
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        .tw {
+            overflow-x: auto;
+            max-width: 100%;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-variant-numeric: tabular-nums;
+        }
+
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid #f2eee6;
+            vertical-align: top;
+            transition: background 120ms ease;
+        }
+
+        tr:last-child td {
+            border-bottom: 0;
+        }
+
+        th {
+            background: var(--paper);
+            border-bottom: 1px solid var(--line);
+            font-size: 11.5px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            color: #76726a;
+            white-space: nowrap;
+        }
+
+        td strong {
+            font-weight: 600;
+            letter-spacing: -0.015em;
+        }
+
+        tbody tr:hover td:not(.empty-cell) {
+            background: #faf8f4;
+        }
+
+        .n {
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .t {
+            width: auto;
+            vertical-align: middle;
+        }
+
+        .metric-table td.col-name {
+            font-weight: 500;
+        }
+
+        .metric-table td.n:not(.dim) {
+            font-weight: 600;
+        }
+
+        .metric-table .col-name {
+            width: 130px;
+            white-space: nowrap;
+        }
+
+        .metric-table .col-num {
+            width: 110px;
+        }
+
+        .col-fit {
+            width: 1%;
+            white-space: nowrap !important;
+        }
+
+        .col-half {
+            width: 50%;
+        }
+
+        #errors-table th:nth-child(3),
+        #errors-table td:nth-child(3),
+        #errors-table th:nth-child(4),
+        #errors-table td:nth-child(4) {
+            width: 26%;
+        }
+
+        .track {
+            height: 6px;
+            border-radius: 999px;
+            background: #f2eee6;
+            overflow: hidden;
+        }
+
+        .bar {
+            width: 0;
+            height: 100%;
+            border-radius: inherit;
+            background: var(--or);
+            transition: width 260ms ease-out;
+        }
+
+        .wrap-cells td {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .wrap-cells td.time,
+        .time {
+            width: 1%;
+            white-space: nowrap !important;
+            color: #76726a;
+            font-size: 12.5px;
+        }
+
+        .wrap-cells td.col-fit {
+            width: 1%;
+            white-space: nowrap !important;
+        }
+
+        .wrap-cells td.act,
+        .act {
+            width: 1%;
+            white-space: nowrap !important;
+            vertical-align: top;
+        }
+
+        .act-group {
+            display: inline-flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .act .btn {
+            min-height: 28px;
+            padding: 3px 10px;
+            border-radius: 7px;
+            line-height: 1.3;
+            margin-top: -3px;
+            font-size: 12.5px;
+            font-weight: 500;
+            transition: background 120ms ease, opacity 120ms ease;
+        }
+
+        .act .btn:active:not(:disabled) {
+            transform: translateY(0.5px);
+        }
+
+        .target-head {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .kind-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 5px;
+            background: #f3efe8;
+            color: var(--sub);
+            font-size: 11px;
+            font-weight: 500;
+            line-height: 1.5;
+            white-space: nowrap;
+        }
+
+        .tag-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: var(--orl);
+            color: #a94411;
+            font-size: 11px;
+            font-weight: 600;
+            line-height: 1.5;
+        }
+
+        .tag-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 5px;
+            background: #f5f2ec;
+            color: var(--sub);
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .method-badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 5px;
+            background: #f3efe8;
+            color: var(--ink);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 11.5px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .target-memo {
+            margin-top: 4px;
+            color: var(--ink);
+            font-size: 13px;
+            line-height: 1.55;
+        }
+
+        .target-inline {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px 6px;
+            margin-top: 5px;
+        }
+
+        .target-meta {
+            margin-top: 4px;
+        }
+
+        .target-link {
+            color: var(--ink);
+            font-size: 12.5px;
+            font-weight: 500;
+            text-decoration: underline;
+            text-decoration-color: #d2cbc0;
+            text-underline-offset: 3px;
+            white-space: nowrap;
+            transition: text-decoration-color 120ms ease;
+        }
+
+        .target-link:hover {
+            text-decoration-color: var(--ink);
+        }
+
+        .tabs {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .tab {
+            min-height: 34px;
+            padding: 6px 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--ink);
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .tab:hover {
+            background: var(--paper);
+        }
+
+        .tab.is-active {
+            background: var(--ink);
+            border-color: var(--ink);
+            color: var(--surface);
+        }
+
+        .tab.is-active:hover {
+            background: var(--ink);
+        }
+
+        .pager {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .empty-cell {
+            text-align: center;
+            padding: 24px 14px;
+            color: var(--sub);
+        }
+
+        @media (max-width: 640px) {
+            .shell {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .side {
+                position: static;
+                height: auto;
+                overflow-y: visible;
+                border-right: 0;
+                border-bottom: 1px solid var(--line);
+                padding: 16px 12px 12px;
+            }
+
+            .brand {
+                padding: 0 4px 12px;
+            }
+
+            .nav {
+                grid-template-columns: repeat(3, auto);
+            }
+
+            .nav a {
+                gap: 6px;
+            }
+
+            .foot {
+                grid-template-columns: repeat(3, 1fr);
+                padding-top: 12px;
+            }
+
+            .foot p {
+                grid-column: 1 / -1;
+            }
+
+            .main {
+                padding: 16px 14px 32px;
+            }
+
+            .kpi {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .kpi div:nth-child(3) {
+                border-left: 0;
+            }
+
+            .kpi div:nth-child(n+3) {
+                border-top: 1px solid var(--line);
+            }
+
+            .kpi.kpi-3 {
+                grid-template-columns: 1fr;
+            }
+
+            .kpi.kpi-3 div {
+                border-left: 0;
+                border-top: 1px solid var(--line);
+            }
+
+            .kpi.kpi-3 div:first-child {
+                border-top: 0;
+            }
+
+            .chart[data-density="dense"] {
+                gap: 0;
+            }
+
+            .t {
+                display: none;
+            }
+
+            .metric-table .col-name,
+            .metric-table .col-num {
+                width: auto;
+            }
+
+            .scroll-table {
+                min-width: 640px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .bar { transition: none; }
+        }
     </style>
 </head>
 <body>
-<main>
-    <header>
-        <div>
-            <h1>Toggle, Me! 운영 대시보드</h1>
-            <p id="generated-at" class="muted">데이터를 불러오는 중입니다.</p>
+<div class="shell">
+    <aside class="side">
+        <div class="brand">
+            <img src="/admin-logo.png" alt="Toggle, Me!">
+            <span>대시보드</span>
         </div>
-        <div class="controls">
-            <select id="days" aria-label="조회 기간">
-                <option value="7">최근 7일</option>
-                <option value="14" selected>최근 14일</option>
-                <option value="30">최근 30일</option>
-                <option value="90">최근 90일</option>
-            </select>
-            <button id="refresh" type="button">새로고침</button>
+        <nav class="nav" aria-label="관리자 메뉴">
+            <a href="#overview" data-nav="overview"><span>개요</span></a>
+            <a href="#users" data-nav="users"><span>사용자</span></a>
+            <a href="#reports" data-nav="reports"><span>신고</span><span id="nav-reports-badge" class="badge" hidden></span></a>
+            <a href="#ai" data-nav="ai"><span>AI 분석</span></a>
+            <a href="#errors" data-nav="errors"><span>서버 오류</span></a>
+        </nav>
+        <div class="foot">
+            <p>다른 페이지</p>
+            <a href="https://grafana.com/auth/sign-in/" target="_blank" rel="noopener noreferrer"><span>Grafana</span><span aria-hidden="true">↗</span></a>
+            <a href="/swagger-ui.html" target="_blank" rel="noopener noreferrer"><span>API 문서</span><span aria-hidden="true">↗</span></a>
+            <a href="https://toggleme.site" target="_blank" rel="noopener noreferrer"><span>서비스 웹</span><span aria-hidden="true">↗</span></a>
         </div>
-    </header>
+    </aside>
 
-    <p id="status" role="status" aria-live="polite"></p>
+    <main class="main">
+        <header class="head">
+            <div class="head-title">
+                <h1 id="page-title">개요</h1>
+                <p id="generated-at" class="dim">데이터를 불러오는 중입니다.</p>
+            </div>
+            <div class="ctl">
+                <select id="days" aria-label="조회 기간">
+                    <option value="7">최근 7일</option>
+                    <option value="14" selected>최근 14일</option>
+                    <option value="30">최근 30일</option>
+                    <option value="90">최근 90일</option>
+                </select>
+                <button id="refresh" type="button" class="btn">새로고침</button>
+            </div>
+        </header>
 
-    <dl class="cards" aria-label="핵심 지표">
-        <div class="card"><dt>회원</dt><dd><span class="value" id="members">—</span><span class="caption" id="members-caption"></span></dd></div>
-        <div class="card"><dt>기록</dt><dd><span class="value" id="items">—</span><span class="caption" id="items-caption"></span></dd></div>
-        <div class="card"><dt>방 · 팔로우</dt><dd><span class="value" id="rooms-follows">—</span><span class="caption">전체 누적</span></dd></div>
-        <div class="card"><dt>재방문율</dt><dd><span class="value" id="returned-rate">—</span><span class="caption" id="returned-caption"></span></dd></div>
-        <div class="card"><dt>프로필 완료율</dt><dd><span class="value" id="profile-rate">—</span><span class="caption" id="profile-caption"></span></dd></div>
-        <div class="card"><dt>첫 기록률</dt><dd><span class="value" id="recorded-rate">—</span><span class="caption" id="recorded-caption"></span></dd></div>
-        <div class="card"><dt>AI 분석 성공률</dt><dd><span class="value" id="analysis-rate">—</span><span class="caption" id="analysis-caption"></span></dd></div>
-        <div class="card"><dt>AI 평균 소요</dt><dd><span class="value" id="analysis-time">—</span><span class="caption" id="analysis-time-caption"></span></dd></div>
-    </dl>
+        <p id="status" class="error-text" role="status" aria-live="polite"></p>
 
-    <section class="panel reports" aria-labelledby="reports-title">
-        <h2 id="reports-title">대기 신고</h2>
-        <p id="reports-status" role="status"></p>
-        <div class="reports-table">
-            <table>
-                <thead><tr><th>대상</th><th>신고 사유</th><th>처리</th></tr></thead>
-                <tbody id="reports"></tbody>
-            </table>
-        </div>
-        <div class="controls">
-            <button id="reports-previous" type="button" disabled>이전</button>
-            <span id="reports-page" class="muted"></span>
-            <button id="reports-next" type="button" disabled>다음</button>
-        </div>
-    </section>
+        <section id="section-overview" data-section="overview" aria-label="개요">
+            <div class="notice-section" aria-label="관리자 공지">
+                <div class="row first">
+                    <h2 class="first">공지</h2>
+                    <button id="notice-compose-toggle" type="button" class="btn" aria-expanded="false" aria-controls="notice-form">공지 쓰기</button>
+                </div>
+                <p id="notices-status" class="error-text" role="status" aria-live="polite"></p>
+                <form id="notice-form" class="box notice-form" hidden>
+                    <div class="notice-field">
+                        <label for="notice-author">이름</label>
+                        <input id="notice-author" name="author" type="text" maxlength="20" required>
+                    </div>
+                    <div class="notice-field">
+                        <label for="notice-content">내용</label>
+                        <textarea id="notice-content" name="content" rows="3" maxlength="500" required></textarea>
+                    </div>
+                    <div class="notice-form-actions">
+                        <button id="notice-submit" type="submit" class="btn k">저장</button>
+                        <button id="notice-cancel" type="button" class="btn">취소</button>
+                    </div>
+                </form>
+                <div id="notices-box" class="box">
+                    <p id="notices-empty" class="dim notice-empty">공지를 불러오는 중입니다.</p>
+                    <ul id="notices-list" class="notice-list" hidden></ul>
+                    <div id="notices-more-wrap" class="notice-more" hidden>
+                        <button id="notices-more" type="button" class="btn">더 보기</button>
+                    </div>
+                </div>
+            </div>
 
-    <section class="panel reports" aria-labelledby="ai-reports-title">
-        <h2 id="ai-reports-title">AI 추천 신고</h2>
-        <p id="ai-reports-status" role="status"></p>
-        <div class="reports-table">
-            <table>
-                <thead><tr><th>신고 시각</th><th>신고 내용</th><th>AI 추천 결과</th><th>사진</th></tr></thead>
-                <tbody id="ai-reports"></tbody>
-            </table>
-        </div>
-        <div class="controls">
-            <button id="ai-reports-previous" type="button" disabled>이전</button>
-            <span id="ai-reports-page" class="muted"></span>
-            <button id="ai-reports-next" type="button" disabled>다음</button>
-        </div>
-    </section>
+            <div class="box todo" aria-label="확인할 일">
+                <a id="todo-reports" href="#reports">
+                    <span id="todo-reports-label">대기 신고</span>
+                    <span id="todo-reports-state" class="dim todo-state">불러오는 중</span>
+                </a>
+                <a id="todo-errors" href="#errors">
+                    <span id="todo-errors-label">최근 500 오류</span>
+                    <span id="todo-errors-state" class="dim todo-state">불러오는 중</span>
+                </a>
+                <a id="todo-stuck" href="#ai">
+                    <span id="todo-stuck-label">멈춘 AI 분석</span>
+                    <span id="todo-stuck-state" class="dim todo-state">불러오는 중</span>
+                </a>
+            </div>
 
-    <div class="columns">
-        <section class="panel" aria-labelledby="daily-title">
-            <h2 id="daily-title">일별 추이</h2>
-            <p class="muted">한국 시간 기준 신규 가입과 새 기록 수입니다.</p>
-            <table>
-                <thead><tr><th>날짜</th><th class="number">가입</th><th class="number">기록</th><th class="trend"></th></tr></thead>
-                <tbody id="daily"></tbody>
-            </table>
+            <h2>핵심 지표</h2>
+            <dl class="box kpi" aria-label="핵심 지표">
+                <div>
+                    <dt>회원</dt>
+                    <dd><span id="members">—</span><small id="members-caption"></small></dd>
+                </div>
+                <div>
+                    <dt>기록</dt>
+                    <dd><span id="items">—</span><small id="items-caption"></small></dd>
+                </div>
+                <div>
+                    <dt>첫 기록률</dt>
+                    <dd><span id="recorded-rate">—</span><small id="recorded-caption"></small></dd>
+                </div>
+                <div>
+                    <dt>AI 성공률</dt>
+                    <dd><span id="analysis-rate">—</span><small id="analysis-caption"></small></dd>
+                </div>
+            </dl>
+
+            <div class="row">
+                <h2 id="daily-title">일별 추이</h2>
+                <div class="chart-controls">
+                    <div class="seg" role="group" aria-label="집계 단위">
+                        <button type="button" class="seg-btn is-active" data-chart-unit="day" aria-pressed="true">일별</button>
+                        <button type="button" class="seg-btn" data-chart-unit="week" aria-pressed="false">주별</button>
+                        <button type="button" class="seg-btn" data-chart-unit="month" aria-pressed="false">월별</button>
+                    </div>
+                    <div class="seg" role="group" aria-label="차트 형태">
+                        <button type="button" class="seg-btn is-active" data-chart-type="bar" aria-pressed="true">막대</button>
+                        <button type="button" class="seg-btn" data-chart-type="line" aria-pressed="false">그래프</button>
+                    </div>
+                </div>
+            </div>
+            <div class="subrow">
+                <p class="dim">한국 시간 기준 신규 가입과 새 기록 수입니다.</p>
+                <div class="key" aria-label="차트 범례">
+                    <span><i class="swatch-items" aria-hidden="true"></i>기록</span>
+                    <span><i class="swatch-members" aria-hidden="true"></i>가입</span>
+                </div>
+            </div>
+            <div class="box chart-box">
+                <p id="daily-chart-status" class="dim chart-status" hidden></p>
+                <ul id="daily-chart" class="chart" aria-label="가입과 기록 막대그래프"></ul>
+                <div id="daily-line-wrap" class="line-wrap" hidden>
+                    <div id="daily-yaxis" class="line-yaxis" aria-hidden="true"></div>
+                    <div class="line-stage">
+                        <svg id="daily-line" class="line-chart" viewBox="0 0 720 154" preserveAspectRatio="none" role="img" aria-label="가입과 기록 꺾은선 그래프"></svg>
+                        <div id="daily-line-dots" class="line-dots"></div>
+                    </div>
+                </div>
+                <div id="daily-axis" class="chart-axis" aria-hidden="true"></div>
+            </div>
+            <details class="daily-details">
+                <summary>표로 보기</summary>
+                <div class="box tw">
+                    <table class="metric-table">
+                        <thead>
+                            <tr><th id="daily-col-header" class="col-name">날짜</th><th class="n col-num">가입</th><th class="n col-num">기록</th><th class="t"></th></tr>
+                        </thead>
+                        <tbody id="daily"></tbody>
+                    </table>
+                </div>
+            </details>
         </section>
 
-        <div class="stack">
-            <section class="panel" aria-labelledby="funnel-title">
-                <h2 id="funnel-title">가입 퍼널</h2>
-                <p class="muted">기간에 가입한 회원(탈퇴 제외)이 단계마다 몇 명 남는지입니다. 재방문은 서로 다른 날짜에 2일 이상 기록한 회원입니다.</p>
-                <table>
-                    <thead><tr><th>단계</th><th class="number">회원</th><th class="number">앞 단계 대비</th><th class="trend"></th></tr></thead>
+        <section id="section-users" data-section="users" aria-label="사용자" hidden>
+            <dl class="box kpi kpi-3" aria-label="사용자 지표">
+                <div>
+                    <dt>방 · 팔로우</dt>
+                    <dd><span id="rooms-follows">—</span><small>전체 누적</small></dd>
+                </div>
+                <div>
+                    <dt>프로필 완료율</dt>
+                    <dd><span id="profile-rate">—</span><small id="profile-caption"></small></dd>
+                </div>
+                <div>
+                    <dt>재방문율</dt>
+                    <dd><span id="returned-rate">—</span><small id="returned-caption"></small></dd>
+                </div>
+            </dl>
+
+            <h2 id="funnel-title">가입 퍼널</h2>
+            <p class="dim subcopy">기간에 가입한 회원(탈퇴 제외)이 단계마다 몇 명 남는지입니다. 재방문은 서로 다른 날짜에 2일 이상 기록한 회원입니다.</p>
+            <div class="box tw">
+                <table class="metric-table">
+                    <thead>
+                        <tr><th class="col-name">단계</th><th class="n col-num">회원</th><th class="n col-num">앞 단계 대비</th><th class="t"></th></tr>
+                    </thead>
                     <tbody id="funnel"></tbody>
                 </table>
-            </section>
+            </div>
 
-            <section class="panel" aria-labelledby="furniture-title">
-                <h2 id="furniture-title">가구별 기록</h2>
-                <p class="muted">기간에 만든 기록을 가구별로 셉니다.</p>
-                <table>
-                    <thead><tr><th>가구</th><th class="number">기록</th><th class="trend"></th></tr></thead>
+            <h2 id="furniture-title">가구별 기록</h2>
+            <p class="dim subcopy">기간에 만든 기록을 가구별로 셉니다.</p>
+            <div class="box tw">
+                <table class="metric-table">
+                    <thead>
+                        <tr><th class="col-name">가구</th><th class="n col-num">기록</th><th class="t"></th></tr>
+                    </thead>
                     <tbody id="furniture"></tbody>
                 </table>
-            </section>
-        </div>
-    </div>
+            </div>
+        </section>
 
-    <section class="panel errors-panel" aria-labelledby="errors-title">
-        <h2 id="errors-title">최근 500 오류</h2>
-        <p id="errors-status" class="muted" role="status">데이터를 불러오는 중입니다.</p>
-        <table hidden id="errors-table">
-            <thead><tr><th>시각</th><th>메서드</th><th>경로</th><th>예외 타입</th><th>메시지</th></tr></thead>
-            <tbody id="recent-errors"></tbody>
-        </table>
-    </section>
-</main>
+        <section id="section-reports" data-section="reports" aria-label="신고" hidden>
+            <div class="tabs" role="group" aria-label="신고 상태 선택">
+                <button type="button" class="tab is-active" data-report-status="PENDING" aria-pressed="true">대기</button>
+                <button type="button" class="tab" data-report-status="HIDDEN" aria-pressed="false">숨김·정지</button>
+                <button type="button" class="tab" data-report-status="DISMISSED" aria-pressed="false">기각</button>
+            </div>
+            <p id="reports-status" class="error-text" role="status"></p>
+            <div class="box tw wrap-cells">
+                <table class="scroll-table">
+                    <thead>
+                        <tr><th class="col-fit">신고 시각</th><th class="col-half">대상</th><th class="col-half">신고 사유</th><th id="reports-action-header" class="col-fit">처리</th></tr>
+                    </thead>
+                    <tbody id="reports"></tbody>
+                </table>
+            </div>
+            <div class="pager">
+                <button id="reports-previous" type="button" class="btn" disabled>이전</button>
+                <span id="reports-page" class="dim"></span>
+                <button id="reports-next" type="button" class="btn" disabled>다음</button>
+            </div>
+        </section>
+
+        <section id="section-ai" data-section="ai" aria-label="AI 분석" hidden>
+            <dl class="box kpi" aria-label="AI 분석 지표">
+                <div>
+                    <dt>성공률</dt>
+                    <dd><span id="ai-analysis-rate">—</span><small id="ai-analysis-caption"></small></dd>
+                </div>
+                <div>
+                    <dt>평균 소요</dt>
+                    <dd><span id="analysis-time">—</span><small id="analysis-time-caption"></small></dd>
+                </div>
+                <div>
+                    <dt>실패</dt>
+                    <dd><span id="analysis-failed">—</span><small id="analysis-failed-caption">기간 합계</small></dd>
+                </div>
+                <div>
+                    <dt>진행 중</dt>
+                    <dd><span id="analysis-pending">—</span><small id="analysis-pending-caption"></small></dd>
+                </div>
+            </dl>
+
+            <h2 id="ai-reports-title">AI 추천 신고</h2>
+            <p id="ai-reports-status" class="error-text" role="status"></p>
+            <div class="box tw wrap-cells">
+                <table class="scroll-table">
+                    <thead>
+                        <tr><th class="col-fit">신고 시각</th><th>신고 내용</th><th>AI 추천 결과</th><th class="col-fit">사진</th></tr>
+                    </thead>
+                    <tbody id="ai-reports"></tbody>
+                </table>
+            </div>
+            <div class="pager">
+                <button id="ai-reports-previous" type="button" class="btn" disabled>이전</button>
+                <span id="ai-reports-page" class="dim"></span>
+                <button id="ai-reports-next" type="button" class="btn" disabled>다음</button>
+            </div>
+        </section>
+
+        <section id="section-errors" data-section="errors" aria-label="서버 오류" hidden>
+            <h2 id="errors-title" class="first">최근 500 오류</h2>
+            <p id="errors-status" class="dim subcopy" role="status">데이터를 불러오는 중입니다.</p>
+            <div id="errors-box" class="box tw wrap-cells" hidden>
+                <table id="errors-table" class="scroll-table">
+                    <thead>
+                        <tr><th class="col-fit">시각</th><th class="col-fit">메서드</th><th>경로</th><th>예외 타입</th><th>메시지</th></tr>
+                    </thead>
+                    <tbody id="recent-errors"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
 
 <script>
     const number = new Intl.NumberFormat("ko-KR");
+    const shortDateTime = new Intl.DateTimeFormat("ko-KR", {
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    });
+    const shortDateTimeSeconds = new Intl.DateTimeFormat("ko-KR", {
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    });
+    const fullDateTime = new Intl.DateTimeFormat("ko-KR", {
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    });
     const $ = (selector) => document.querySelector(selector);
+    const $$ = (selector) => Array.from(document.querySelectorAll(selector));
     const percent = (part, whole) => whole === 0 ? "—" : `${Math.round((part / whole) * 100)}%`;
     const seconds = (value) => value == null ? "—" : `${value.toFixed(1)}초`;
+
+    const views = {
+        overview: { title: "개요", showDays: true },
+        users: { title: "사용자", showDays: true },
+        reports: { title: "신고", showDays: false },
+        ai: { title: "AI 분석", showDays: true },
+        errors: { title: "서버 오류", showDays: false }
+    };
+
+    function currentViewFromHash() {
+        const key = window.location.hash.replace(/^#/, "");
+        return Object.hasOwn(views, key) ? key : "overview";
+    }
+
+    function applyView() {
+        const key = currentViewFromHash();
+        const view = views[key];
+        $("#page-title").textContent = view.title;
+        $("#days").hidden = !view.showDays;
+        for (const section of $$("[data-section]")) {
+            section.hidden = section.dataset.section !== key;
+        }
+        for (const link of $$("[data-nav]")) {
+            if (link.dataset.nav === key) {
+                link.setAttribute("aria-current", "page");
+            } else {
+                link.removeAttribute("aria-current");
+            }
+        }
+    }
 
     function cell(text, className) {
         const element = document.createElement("td");
@@ -213,8 +1491,15 @@
         return element;
     }
 
+    function timeCell(iso, withSeconds = false) {
+        const date = new Date(iso);
+        const td = cell((withSeconds ? shortDateTimeSeconds : shortDateTime).format(date), "time");
+        td.title = fullDateTime.format(date);
+        return td;
+    }
+
     function barCell(ratio) {
-        const trend = cell("", "trend");
+        const trend = cell("", "t");
         const track = document.createElement("div");
         const bar = document.createElement("div");
         track.className = "track";
@@ -231,6 +1516,63 @@
         return element;
     }
 
+    function emptyRow(colspan, message) {
+        const td = cell(message, "empty-cell");
+        td.colSpan = colspan;
+        return row(td);
+    }
+
+    function setTodoState(idPrefix, labelText, stateText, mode) {
+        const anchor = $(`#${idPrefix}`);
+        anchor.classList.toggle("is-alert", mode === "alert");
+        anchor.classList.toggle("is-error", mode === "error");
+        $(`#${idPrefix}-label`).textContent = labelText;
+        $(`#${idPrefix}-state`).textContent = stateText;
+    }
+
+    function setPendingBadgeCount(count) {
+        const badge = $("#nav-reports-badge");
+        delete badge.dataset.state;
+        badge.removeAttribute("title");
+        badge.removeAttribute("aria-label");
+        if (count > 0) {
+            badge.textContent = number.format(count);
+            badge.hidden = false;
+        } else {
+            badge.textContent = "";
+            badge.hidden = true;
+        }
+    }
+
+    function setPendingBadgeError() {
+        const badge = $("#nav-reports-badge");
+        badge.dataset.state = "error";
+        badge.textContent = "오류";
+        badge.title = "대기 신고 건수를 불러오지 못했습니다.";
+        badge.setAttribute("aria-label", "대기 신고 건수 불러오기 실패");
+        badge.hidden = false;
+    }
+
+    function updatePendingReportsState(count) {
+        setPendingBadgeCount(count);
+        if (count > 0) {
+            setTodoState("todo-reports", `대기 신고 ${number.format(count)}건`, "처리하기", "alert");
+        } else {
+            setTodoState("todo-reports", "대기 신고", "없음", "normal");
+        }
+    }
+
+    function updatePendingReportsError() {
+        setPendingBadgeError();
+        setTodoState("todo-reports", "대기 신고", "불러오기 실패", "error");
+    }
+
+    function formatShortDate(dateString) {
+        const parts = dateString.split("-");
+        if (parts.length !== 3) return dateString;
+        return `${Number(parts[1])}/${Number(parts[2])}`;
+    }
+
     function renderCards(data) {
         const { summary, funnel, imageAnalysis: analysis } = data;
         const period = data.daily.reduce((sum, day) => ({
@@ -245,26 +1587,338 @@
         $("#rooms-follows").textContent = `${number.format(summary.rooms)} · ${number.format(summary.follows)}`;
 
         $("#profile-rate").textContent = percent(funnel.profileCompleted, funnel.signedUp);
-        $("#profile-caption").textContent = `완료 ${funnel.profileCompleted} / 가입 ${funnel.signedUp}`;
+        $("#profile-caption").textContent = `완료 ${number.format(funnel.profileCompleted)} / 가입 ${number.format(funnel.signedUp)}`;
         $("#recorded-rate").textContent = percent(funnel.recorded, funnel.signedUp);
-        $("#recorded-caption").textContent = `기록 ${funnel.recorded} / 가입 ${funnel.signedUp}`;
+        $("#recorded-caption").textContent = `기록 ${number.format(funnel.recorded)} / 가입 ${number.format(funnel.signedUp)}`;
         $("#returned-rate").textContent = percent(funnel.returned, funnel.recorded);
-        $("#returned-caption").textContent = `재방문 ${funnel.returned} / 첫 기록 ${funnel.recorded}`;
+        $("#returned-caption").textContent = `재방문 ${number.format(funnel.returned)} / 첫 기록 ${number.format(funnel.recorded)}`;
 
         // 아직 진행 중인 요청은 결과가 안 났으니 성공률 분모에서 뺀다
         const settled = analysis.completed + analysis.failed + analysis.stuck;
-        $("#analysis-rate").textContent = percent(analysis.completed, settled);
-        $("#analysis-caption").textContent =
-            `완료 ${analysis.completed} / 끝난 요청 ${settled} · 실패 ${analysis.failed} · 멈춤 ${analysis.stuck}`;
+        const rateText = percent(analysis.completed, settled);
+        $("#analysis-rate").textContent = rateText;
+        $("#analysis-caption").textContent = `평균 ${seconds(analysis.avgSeconds)} · 끝난 요청 ${number.format(settled)}건`;
+
+        $("#ai-analysis-rate").textContent = rateText;
+        $("#ai-analysis-caption").textContent = `완료 ${number.format(analysis.completed)} / 끝난 요청 ${number.format(settled)}`;
         $("#analysis-time").textContent = seconds(analysis.avgSeconds);
-        $("#analysis-time-caption").textContent = `최대 ${seconds(analysis.maxSeconds)} · 진행 중 ${analysis.pending}`;
+        $("#analysis-time-caption").textContent = `최대 ${seconds(analysis.maxSeconds)}`;
+        $("#analysis-failed").textContent = number.format(analysis.failed);
+        $("#analysis-failed-caption").textContent = "기간 합계";
+        $("#analysis-pending").textContent = number.format(analysis.pending);
+        $("#analysis-pending-caption").textContent = `멈춤 ${number.format(analysis.stuck)}`;
+
+        if (analysis.stuck > 0) {
+            setTodoState("todo-stuck", `멈춘 AI 분석 ${number.format(analysis.stuck)}건`, "확인하기", "alert");
+        } else {
+            setTodoState("todo-stuck", "멈춘 AI 분석", "없음", "normal");
+        }
+    }
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    let lastDaily = [];
+    let dailyChartUnit = "day";
+    let dailyChartType = "bar";
+
+    const dailyUnitLabels = {
+        day: { title: "일별 추이", col: "날짜" },
+        week: { title: "주별 추이", col: "주간" },
+        month: { title: "월별 추이", col: "월" }
+    };
+
+    function svgEl(tag, attrs = {}) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+            el.setAttribute(k, String(v));
+        }
+        return el;
+    }
+
+    function weekStartKey(dateString) {
+        const [y, m, d] = dateString.split("-").map(Number);
+        const utc = new Date(Date.UTC(y, m - 1, d));
+        const dow = (utc.getUTCDay() + 6) % 7;
+        utc.setUTCDate(utc.getUTCDate() - dow);
+        return utc.toISOString().slice(0, 10);
+    }
+
+    function aggregateDaily(daily, unit) {
+        if (unit === "day") {
+            return daily.map((day) => ({
+                label: formatShortDate(day.date),
+                fullLabel: day.date,
+                members: day.members,
+                items: day.items
+            }));
+        }
+        const groups = new Map();
+        for (const day of daily) {
+            const key = unit === "week" ? weekStartKey(day.date) : day.date.slice(0, 7);
+            const bucket = groups.get(key) || {
+                key, first: day.date, last: day.date, members: 0, items: 0
+            };
+            bucket.last = day.date;
+            bucket.members += day.members;
+            bucket.items += day.items;
+            groups.set(key, bucket);
+        }
+        return Array.from(groups.values()).map((bucket) => {
+            if (unit === "week") {
+                return {
+                    label: `${formatShortDate(bucket.first)}~`,
+                    fullLabel: bucket.first === bucket.last
+                        ? bucket.first
+                        : `${bucket.first} ~ ${formatShortDate(bucket.last)}`,
+                    members: bucket.members,
+                    items: bucket.items
+                };
+            }
+            const month = Number(bucket.key.slice(5));
+            const first = formatShortDate(bucket.first);
+            const range = bucket.first === bucket.last ? first : `${first} ~ ${formatShortDate(bucket.last)}`;
+            return {
+                label: `${month}월`,
+                fullLabel: `${bucket.key} (${range})`,
+                members: bucket.members,
+                items: bucket.items
+            };
+        });
+    }
+
+    function niceCeil(value) {
+        if (value <= 1) return 2;
+        const mag = Math.pow(10, Math.floor(Math.log10(value)));
+        const norm = value / mag;
+        const steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+        const step = steps.find((s) => norm <= s) || 10;
+        const result = Math.ceil(step * mag);
+        return result % 2 === 0 ? result : result + 1;
+    }
+
+    function renderAxisTicks(series, mode) {
+        const axis = $("#daily-axis");
+        axis.classList.toggle("has-yaxis", mode === "line");
+        const count = series.length;
+        const tickIndices = [];
+        if (count <= 7) {
+            for (let i = 0; i < count; i++) tickIndices.push(i);
+        } else {
+            const tickCount = count <= 14 ? 5 : 6;
+            for (let k = 0; k < tickCount; k++) {
+                const index = Math.round((k * (count - 1)) / (tickCount - 1));
+                if (tickIndices[tickIndices.length - 1] !== index) {
+                    tickIndices.push(index);
+                }
+            }
+        }
+        axis.replaceChildren(...tickIndices.map((index, pos) => {
+            const label = document.createElement("span");
+            label.textContent = series[index].label;
+            const pct = mode === "line"
+                ? (count === 1 ? 50 : (index / (count - 1)) * 100)
+                : ((index + 0.5) / count) * 100;
+            label.style.left = `${pct}%`;
+            if (pos === 0 && count > 1) label.classList.add("is-first");
+            if (pos === tickIndices.length - 1 && tickIndices.length > 1) label.classList.add("is-last");
+            return label;
+        }));
+    }
+
+    function renderDailyLineChart(series) {
+        const svg = $("#daily-line");
+        const dots = $("#daily-line-dots");
+        const yAxis = $("#daily-yaxis");
+
+        const W = 720;
+        const H = 154;
+        const padTop = 8;
+        const padBottom = 6;
+        const plotH = H - padTop - padBottom;
+        const rawMax = Math.max(0, ...series.flatMap((point) => [point.items, point.members]));
+        const maxVal = niceCeil(rawMax);
+        const count = series.length;
+
+        const yLabels = [maxVal, maxVal / 2, 0].map((v) => {
+            const span = document.createElement("span");
+            span.textContent = number.format(v);
+            return span;
+        });
+        yAxis.replaceChildren(...yLabels);
+
+        const xAt = (i) => count === 1 ? W / 2 : (i / (count - 1)) * W;
+        const yAt = (v) => padTop + (1 - v / maxVal) * plotH;
+
+        const nodes = [];
+        const defs = svgEl("defs");
+        const grad = svgEl("linearGradient", { id: "items-area-grad", x1: "0", y1: "0", x2: "0", y2: "1" });
+        grad.append(
+            svgEl("stop", { offset: "0%", "stop-color": "#ff813b", "stop-opacity": "0.18" }),
+            svgEl("stop", { offset: "100%", "stop-color": "#ff813b", "stop-opacity": "0.01" })
+        );
+        defs.append(grad);
+        nodes.push(defs);
+
+        for (const ratio of [0, 0.5, 1]) {
+            const y = padTop + ratio * plotH;
+            nodes.push(svgEl("line", {
+                x1: 0, y1: y, x2: W, y2: y,
+                stroke: ratio === 1 ? "#e8e4dd" : "#f1ede5",
+                "stroke-width": 1,
+                "vector-effect": "non-scaling-stroke"
+            }));
+        }
+
+        if (count > 1) {
+            const itemPts = series.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.items).toFixed(1)}`);
+            const memberPts = series.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.members).toFixed(1)}`);
+            const baseY = (padTop + plotH).toFixed(1);
+            const areaD = `M ${xAt(0).toFixed(1)},${baseY} L ${itemPts.join(" L ")} L ${xAt(count - 1).toFixed(1)},${baseY} Z`;
+
+            nodes.push(svgEl("path", { d: areaD, fill: "url(#items-area-grad)" }));
+            nodes.push(svgEl("polyline", {
+                points: memberPts.join(" "),
+                fill: "none",
+                stroke: "#4a4a4a",
+                "stroke-width": 1.75,
+                "stroke-dasharray": "4 3",
+                "stroke-linejoin": "round",
+                "stroke-linecap": "round",
+                "vector-effect": "non-scaling-stroke"
+            }));
+            nodes.push(svgEl("polyline", {
+                points: itemPts.join(" "),
+                fill: "none",
+                stroke: "#ff813b",
+                "stroke-width": 2.2,
+                "stroke-linejoin": "round",
+                "stroke-linecap": "round",
+                "vector-effect": "non-scaling-stroke"
+            }));
+        }
+        svg.replaceChildren(...nodes);
+
+        const overlay = [];
+        if (count <= 31) {
+            for (let i = 0; i < count; i++) {
+                const p = series[i];
+                const leftPct = count === 1 ? 50 : (i / (count - 1)) * 100;
+                const tip = `${p.fullLabel}: 기록 ${number.format(p.items)}건, 가입 ${number.format(p.members)}명`;
+                for (const [cls, val] of [["is-member", p.members], ["is-item", p.items]]) {
+                    const dot = document.createElement("span");
+                    dot.className = `line-dot ${cls}`;
+                    dot.style.left = `${leftPct}%`;
+                    dot.style.top = `${(yAt(val) / H) * 100}%`;
+                    dot.title = tip;
+                    overlay.push(dot);
+                }
+            }
+        } else {
+            const widthPct = 100 / count;
+            for (let i = 0; i < count; i++) {
+                const p = series[i];
+                const band = document.createElement("span");
+                band.className = "line-hit";
+                band.style.left = `${i * widthPct}%`;
+                band.style.width = `${widthPct}%`;
+                band.title = `${p.fullLabel}: 기록 ${number.format(p.items)}건, 가입 ${number.format(p.members)}명`;
+                overlay.push(band);
+            }
+        }
+        dots.replaceChildren(...overlay);
+    }
+
+    function renderDailyChart(series) {
+        const chart = $("#daily-chart");
+        const lineWrap = $("#daily-line-wrap");
+        const axis = $("#daily-axis");
+        const chartStatus = $("#daily-chart-status");
+
+        if (series.length === 0) {
+            chart.hidden = true;
+            lineWrap.hidden = true;
+            axis.hidden = true;
+            chart.replaceChildren();
+            $("#daily-line").replaceChildren();
+            $("#daily-line-dots").replaceChildren();
+            axis.replaceChildren();
+            chartStatus.className = "dim chart-status";
+            chartStatus.textContent = "표시할 추이 데이터가 없습니다.";
+            chartStatus.hidden = false;
+            return;
+        }
+
+        chartStatus.hidden = true;
+        axis.hidden = false;
+
+        if (dailyChartType === "line") {
+            chart.hidden = true;
+            lineWrap.hidden = false;
+            renderDailyLineChart(series);
+            renderAxisTicks(series, "line");
+            return;
+        }
+
+        lineWrap.hidden = true;
+        chart.hidden = false;
+
+        if (series.length > 30) {
+            chart.dataset.density = "dense";
+        } else if (series.length > 14) {
+            chart.dataset.density = "medium";
+        } else {
+            delete chart.dataset.density;
+        }
+
+        const maxValue = Math.max(1, ...series.flatMap((point) => [point.items, point.members]));
+        const maxBarHeight = 136;
+        const barHeight = (value) => value === 0 ? 0 : Math.max(2, Math.round((value / maxValue) * maxBarHeight));
+
+        chart.replaceChildren(...series.map((point) => {
+            const li = document.createElement("li");
+            li.title = `${point.fullLabel}: 기록 ${number.format(point.items)}건, 가입 ${number.format(point.members)}명`;
+            const itemBar = document.createElement("i");
+            itemBar.className = "b";
+            itemBar.style.height = `${barHeight(point.items)}px`;
+            const memberBar = document.createElement("i");
+            memberBar.className = "a";
+            memberBar.style.height = `${barHeight(point.members)}px`;
+            li.append(itemBar, memberBar);
+            return li;
+        }));
+
+        renderAxisTicks(series, "bar");
+    }
+
+    function updateDailyControls() {
+        for (const btn of $$("[data-chart-unit]")) {
+            const active = btn.dataset.chartUnit === dailyChartUnit;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-pressed", String(active));
+        }
+        for (const btn of $$("[data-chart-type]")) {
+            const active = btn.dataset.chartType === dailyChartType;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-pressed", String(active));
+        }
+        const meta = dailyUnitLabels[dailyChartUnit];
+        $("#daily-title").textContent = meta.title;
+        $("#daily-col-header").textContent = meta.col;
     }
 
     function renderDaily(daily) {
-        const maximum = Math.max(1, ...daily.map((day) => day.members + day.items));
-        $("#daily").replaceChildren(...[...daily].reverse().map((day) => row(
-            cell(day.date), cell(number.format(day.members), "number"), cell(number.format(day.items), "number"),
-            barCell((day.members + day.items) / maximum)
+        lastDaily = daily;
+        updateDailyControls();
+        const series = aggregateDaily(daily, dailyChartUnit);
+        renderDailyChart(series);
+        if (series.length === 0) {
+            $("#daily").replaceChildren(emptyRow(4, "표시할 추이 데이터가 없습니다."));
+            return;
+        }
+        const maximum = Math.max(1, ...series.map((point) => point.members + point.items));
+        $("#daily").replaceChildren(...[...series].reverse().map((point) => row(
+            cell(point.fullLabel, "col-name"), cell(number.format(point.members), "n col-num"),
+            cell(number.format(point.items), "n col-num"),
+            barCell((point.members + point.items) / maximum)
         )));
     }
 
@@ -276,207 +1930,809 @@
             ["재방문 기록", funnel.returned]
         ];
         $("#funnel").replaceChildren(...steps.map(([label, count], index) => row(
-            cell(label), cell(number.format(count), "number"),
-            cell(index === 0 ? "" : percent(count, steps[index - 1][1]), "number"),
+            cell(label, "col-name"), cell(number.format(count), "n col-num"),
+            cell(index === 0 ? "—" : percent(count, steps[index - 1][1]), "n dim col-num"),
             barCell(funnel.signedUp === 0 ? 0 : count / funnel.signedUp)
         )));
     }
 
     function renderFurniture(furnitureItems) {
+        if (furnitureItems.length === 0) {
+            $("#furniture").replaceChildren(emptyRow(3, "기간 내 가구별 기록이 없습니다."));
+            return;
+        }
         const maximum = Math.max(1, ...furnitureItems.map((furniture) => furniture.items));
         $("#furniture").replaceChildren(...furnitureItems.map((furniture) => row(
-            cell(furniture.name), cell(number.format(furniture.items), "number"), barCell(furniture.items / maximum)
+            cell(furniture.name, "col-name"), cell(number.format(furniture.items), "n col-num"), barCell(furniture.items / maximum)
         )));
     }
 
     function render(data) {
         $("#generated-at").textContent =
-            `기준 시각 ${new Date(data.generatedAt).toLocaleString("ko-KR")} · 최근 ${data.days}일`;
+            `기준 시각 ${new Date(data.generatedAt).toLocaleString("ko-KR")}`;
         renderCards(data);
         renderDaily(data.daily);
         renderFunnel(data.funnel);
         renderFurniture(data.furnitureItems);
     }
 
-    async function loadRecentErrors() {
-        $("#errors-table").hidden = true;
-        $("#recent-errors").replaceChildren();
-        $("#errors-status").textContent = "데이터를 불러오는 중입니다.";
-        try {
-            const response = await fetch("/api/v1/admin/dashboard/recent-errors", { credentials: "same-origin" });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const errors = await response.json();
-            $("#recent-errors").replaceChildren(...errors.map((error) => row(
-                cell(new Date(error.occurredAt).toLocaleString("ko-KR")), cell(error.method),
-                cell(error.path ?? "—"), cell(error.type), cell(error.message ?? "—")
-            )));
-            $("#errors-table").hidden = errors.length === 0;
-            $("#errors-status").textContent = errors.length === 0
-                ? "저장된 오류가 없습니다." : `최신순 · 현재 인스턴스의 최근 ${errors.length}건`;
-        } catch (error) {
-            $("#errors-status").textContent = `오류 목록을 불러오지 못했습니다. (${error.message})`;
+    function renderDashboardError(message) {
+        $("#status").textContent = message;
+        $("#generated-at").textContent = "지표를 불러오지 못했습니다.";
+        setTodoState("todo-stuck", "멈춘 AI 분석", "불러오기 실패", "error");
+
+        for (const id of [
+            "members", "items", "rooms-follows", "profile-rate", "recorded-rate",
+            "returned-rate", "analysis-rate", "ai-analysis-rate", "analysis-time",
+            "analysis-failed", "analysis-pending"
+        ]) {
+            $(`#${id}`).textContent = "—";
         }
+        for (const id of [
+            "members-caption", "items-caption", "profile-caption", "recorded-caption",
+            "returned-caption", "analysis-caption", "ai-analysis-caption",
+            "analysis-time-caption", "analysis-failed-caption", "analysis-pending-caption"
+        ]) {
+            $(`#${id}`).textContent = "불러오기 실패";
+        }
+
+        const chart = $("#daily-chart");
+        const lineWrap = $("#daily-line-wrap");
+        const axis = $("#daily-axis");
+        const chartStatus = $("#daily-chart-status");
+        lastDaily = [];
+        chart.hidden = true;
+        lineWrap.hidden = true;
+        axis.hidden = true;
+        chart.replaceChildren();
+        $("#daily-line").replaceChildren();
+        $("#daily-line-dots").replaceChildren();
+        axis.replaceChildren();
+        chartStatus.className = "error-text chart-status";
+        chartStatus.textContent = "추이를 불러오지 못했습니다.";
+        chartStatus.hidden = false;
+
+        $("#daily").replaceChildren(emptyRow(4, "일별 추이를 불러오지 못했습니다."));
+        $("#funnel").replaceChildren(emptyRow(4, "가입 퍼널을 불러오지 못했습니다."));
+        $("#furniture").replaceChildren(emptyRow(3, "가구별 기록을 불러오지 못했습니다."));
     }
 
+    let dashboardRequestSeq = 0;
+
     async function loadDashboard() {
+        const seq = ++dashboardRequestSeq;
         $("#status").textContent = "";
         try {
             const response = await fetch(`/api/v1/admin/dashboard?days=${$("#days").value}`, { credentials: "same-origin" });
+            if (seq !== dashboardRequestSeq) return;
             if (response.status === 401) throw new Error("관리자 로그인이 필요합니다. 페이지를 새로고침해 다시 로그인하세요.");
             if (!response.ok) throw new Error(`데이터를 불러오지 못했습니다. (HTTP ${response.status})`);
-            render(await response.json());
+            const data = await response.json();
+            if (seq !== dashboardRequestSeq) return;
+            render(data);
         } catch (error) {
-            $("#status").textContent = error.message;
+            if (seq !== dashboardRequestSeq) return;
+            renderDashboardError(error.message);
         }
     }
 
-    async function load() {
-        const refresh = $("#refresh");
-        const days = $("#days");
-        refresh.disabled = true;
-        days.disabled = true;
+    let recentErrorsSeq = 0;
+
+    async function loadRecentErrors() {
+        const seq = ++recentErrorsSeq;
+        $("#errors-box").hidden = true;
+        $("#recent-errors").replaceChildren();
+        $("#errors-status").className = "dim subcopy";
+        $("#errors-status").textContent = "데이터를 불러오는 중입니다.";
         try {
-            await Promise.all([loadDashboard(), loadRecentErrors()]);
-        } finally {
-            refresh.disabled = false;
-            days.disabled = false;
+            const response = await fetch("/api/v1/admin/dashboard/recent-errors", { credentials: "same-origin" });
+            if (seq !== recentErrorsSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const errors = await response.json();
+            if (seq !== recentErrorsSeq) return;
+            $("#recent-errors").replaceChildren(...errors.map((error) => {
+                const methodCell = cell("", "col-fit");
+                const badge = document.createElement("span");
+                badge.className = "method-badge";
+                badge.textContent = error.method;
+                methodCell.append(badge);
+                return row(
+                    timeCell(error.occurredAt, true), methodCell,
+                    cell(error.path ?? "—", "mono"), cell(error.type, "mono"), cell(error.message ?? "—")
+                );
+            }));
+            $("#errors-box").hidden = errors.length === 0;
+            $("#errors-status").className = "dim subcopy";
+            $("#errors-status").textContent = errors.length === 0
+                ? "저장된 오류가 없습니다."
+                : `최신순 · 현재 인스턴스의 최근 ${errors.length}건`;
+            if (errors.length > 0) {
+                setTodoState("todo-errors", `최근 500 오류 ${number.format(errors.length)}건`, "확인하기", "alert");
+            } else {
+                setTodoState("todo-errors", "최근 500 오류", "없음", "normal");
+            }
+        } catch (error) {
+            if (seq !== recentErrorsSeq) return;
+            $("#errors-status").className = "error-text subcopy";
+            $("#errors-status").textContent = `오류 목록을 불러오지 못했습니다. (${error.message})`;
+            setTodoState("todo-errors", "최근 500 오류", "불러오기 실패", "error");
         }
     }
 
     const reasonLabels = {
         SPAM: "스팸", SEXUAL: "음란", VIOLENCE: "폭력", HATE: "혐오", CHILD_SAFETY: "아동 안전", OTHER: "기타"
     };
+    const reportEmptyMessages = {
+        PENDING: "대기 중인 신고가 없습니다.",
+        HIDDEN: "숨김·정지 처리된 신고가 없습니다.",
+        DISMISSED: "기각된 신고가 없습니다."
+    };
+    const reportErrorMessages = {
+        PENDING: "대기 신고를 불러오지 못했습니다.",
+        HIDDEN: "숨김·정지 신고를 불러오지 못했습니다.",
+        DISMISSED: "기각된 신고를 불러오지 못했습니다."
+    };
+
+    let reportStatus = "PENDING";
     let reportPage = 0;
+    let reportRequestSeq = 0;
+    let pendingCountSeq = 0;
 
-    function reportRow(report) {
+    function updateReportTabs() {
+        for (const tab of $$("[data-report-status]")) {
+            const active = tab.dataset.reportStatus === reportStatus;
+            tab.classList.toggle("is-active", active);
+            tab.setAttribute("aria-pressed", String(active));
+        }
+        $("#reports-action-header").textContent = reportStatus === "HIDDEN" ? "되돌리기" : "처리";
+    }
+
+    async function loadPendingReportCount() {
+        const seq = ++pendingCountSeq;
+        try {
+            const response = await fetch("/api/v1/admin/reports?status=PENDING", { credentials: "same-origin" });
+            if (seq !== pendingCountSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (seq !== pendingCountSeq) return;
+            updatePendingReportsState(data.page.totalElements);
+        } catch {
+            if (seq !== pendingCountSeq) return;
+            updatePendingReportsError();
+        }
+    }
+
+    async function reloadReportsAfterAction() {
+        if (reportStatus === "PENDING") {
+            await loadReports(reportPage, "PENDING");
+        } else {
+            await Promise.all([loadReports(reportPage, reportStatus), loadPendingReportCount()]);
+        }
+    }
+
+    function reportRow(report, status) {
         const target = report.target;
-        const label = target.deleted ? "삭제됨" : [target.nickname, `@${target.handle}`].filter(Boolean).join(" ");
-        const targetCell = cell(label);
-        if (target.imageUrl) {
-            const image = document.createElement("a");
-            image.textContent = "사진 보기";
-            image.href = target.imageUrl;
-            image.target = "_blank";
-            image.rel = "noopener noreferrer";
-            targetCell.append(document.createElement("br"), image);
+        const typeLabel = report.targetType === "MEMBER" ? "회원" : "기록";
+        const label = target.deleted
+            ? "삭제됨"
+            : [target.nickname, `@${target.handle}`].filter(Boolean).join(" ");
+
+        const targetCell = cell("");
+        const head = document.createElement("div");
+        head.className = "target-head";
+        const kind = document.createElement("span");
+        kind.className = "kind-chip";
+        kind.textContent = typeLabel;
+        const title = document.createElement("strong");
+        title.textContent = label;
+        head.append(kind, title);
+        if (status === "PENDING" && target.restricted && !target.deleted) {
+            const pill = document.createElement("span");
+            pill.className = "tag-pill";
+            pill.textContent = report.targetType === "MEMBER" ? "현재 정지" : "현재 숨김";
+            head.append(pill);
         }
-        for (const text of [target.memo, target.tags.map(tag => `#${tag}`).join(" ")].filter(Boolean)) {
-            const line = document.createElement("p");
-            line.textContent = text;
-            targetCell.append(line);
+        targetCell.append(head);
+
+        if (target.memo) {
+            const memo = document.createElement("p");
+            memo.className = "target-memo";
+            memo.textContent = target.memo;
+            targetCell.append(memo);
         }
 
-        const reasons = report.reasons.map(reason => `${reasonLabels[reason.reason]} ${reason.count}건`).join(", ");
-        const reasonCell = cell(`${reasonLabels[report.reason]} · 총 ${report.reportCount}건 (${reasons})`);
+        const tagsList = (target.tags || []).filter(Boolean);
+        if (target.imageUrl || tagsList.length > 0) {
+            const inline = document.createElement("div");
+            inline.className = "target-inline";
+            if (target.imageUrl) {
+                const image = document.createElement("a");
+                image.className = "target-link";
+                image.textContent = "사진 보기";
+                image.href = target.imageUrl;
+                image.target = "_blank";
+                image.rel = "noopener noreferrer";
+                inline.append(image);
+            }
+            for (const tag of tagsList) {
+                const chip = document.createElement("span");
+                chip.className = "tag-chip";
+                chip.textContent = `#${tag}`;
+                inline.append(chip);
+            }
+            targetCell.append(inline);
+        }
+
+        const reasonCell = cell("");
+        const reasonLabel = reasonLabels[report.reason] || report.reason;
+        const reasonHead = document.createElement("strong");
+        reasonHead.textContent = reasonLabel;
+        reasonCell.append(reasonHead);
+
+        if (report.reportCount >= 2) {
+            const breakdown = document.createElement("p");
+            breakdown.className = "dim target-meta";
+            const reasons = (report.reasons || [])
+                .map((reason) => `${reasonLabels[reason.reason] || reason.reason} ${number.format(reason.count)}건`)
+                .join(", ");
+            const total = `이 대상 누적 ${number.format(report.reportCount)}건`;
+            breakdown.textContent = reasons ? `${total}: ${reasons}` : total;
+            reasonCell.append(breakdown);
+        }
+
         if (report.detail) {
             const detail = document.createElement("p");
+            detail.className = "dim target-meta";
             detail.textContent = report.detail;
             reasonCell.append(detail);
         }
 
-        const actions = cell("");
-        const buttons = [];
-        for (const [action, text] of [["hide", report.targetType === "MEMBER" ? "정지" : "숨김"], ["dismiss", "기각"]]) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = text;
-            button.disabled = action === "hide" && target.deleted;
-            button.addEventListener("click", async () => {
-                buttons.forEach(control => control.disabled = true);
-                try {
-                    const result = await fetch(`/api/v1/admin/reports/${report.id}/${action}`, {
-                        method: "POST", credentials: "same-origin"
-                    });
-                    if (!result.ok) throw new Error();
-                    await loadReports(reportPage);
-                } catch {
-                    $("#reports-status").textContent = "신고를 처리하지 못했습니다.";
-                    buttons.forEach(control => control.disabled = control.dataset.disabled === "true");
-                }
-            });
-            button.dataset.disabled = String(button.disabled);
-            buttons.push(button);
-            actions.append(button, " ");
+        const actions = cell("", "act");
+        if (status === "PENDING") {
+            const group = document.createElement("div");
+            group.className = "act-group";
+            const buttons = [];
+            for (const [action, text, primary] of [
+                ["hide", report.targetType === "MEMBER" ? "정지" : "숨김", true],
+                ["dismiss", "기각", false]
+            ]) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = primary ? "btn k" : "btn";
+                button.textContent = text;
+                button.disabled = action === "hide" && target.deleted;
+                button.dataset.disabled = String(button.disabled);
+                button.addEventListener("click", async () => {
+                    if (action === "dismiss") {
+                        const message = `이 ${typeLabel}에 대한 '${reasonLabel}' 신고를 기각할까요? 기각하면 이 신고로 다시 처리할 수 없습니다.`;
+                        const autoHideNote = report.targetType === "ITEM" ? " 자동으로 숨겨진 기록은 다시 공개될 수 있습니다." : "";
+                        if (!window.confirm(message + autoHideNote)) return;
+                    }
+                    $("#reports-status").textContent = "";
+                    buttons.forEach((control) => control.disabled = true);
+                    try {
+                        const result = await fetch(`/api/v1/admin/reports/${report.id}/${action}`, {
+                            method: "POST", credentials: "same-origin"
+                        });
+                        if (!result.ok) throw new Error();
+                        await reloadReportsAfterAction();
+                    } catch {
+                        $("#reports-status").textContent = "신고를 처리하지 못했습니다.";
+                        buttons.forEach((control) => control.disabled = control.dataset.disabled === "true");
+                    }
+                });
+                buttons.push(button);
+                group.append(button);
+            }
+            actions.append(group);
+        } else if (status === "HIDDEN") {
+            if (target.deleted) {
+                const span = document.createElement("span");
+                span.className = "dim";
+                span.textContent = "삭제됨";
+                actions.append(span);
+            } else if (!target.restricted) {
+                const span = document.createElement("span");
+                span.className = "dim";
+                span.textContent = "해제됨";
+                actions.append(span);
+            } else {
+                const isMember = report.targetType === "MEMBER";
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "btn";
+                button.textContent = isMember ? "정지 해제" : "숨김 해제";
+                const endpoint = isMember
+                    ? `/api/v1/admin/members/${report.targetId}/unsuspend`
+                    : `/api/v1/admin/items/${report.targetId}/unhide`;
+                button.addEventListener("click", async () => {
+                    const message = isMember
+                        ? "이 회원의 정지를 해제할까요? 해제하면 이 신고로 다시 정지할 수 없습니다."
+                        : "이 기록의 숨김을 해제할까요? 해제하면 이 신고로 다시 숨길 수 없습니다.";
+                    if (!window.confirm(message)) return;
+                    $("#reports-status").textContent = "";
+                    button.disabled = true;
+                    try {
+                        const result = await fetch(endpoint, {
+                            method: "POST", credentials: "same-origin"
+                        });
+                        if (!result.ok) throw new Error();
+                        await reloadReportsAfterAction();
+                    } catch {
+                        $("#reports-status").textContent = "해제를 처리하지 못했습니다.";
+                        button.disabled = false;
+                    }
+                });
+                actions.append(button);
+            }
+        } else {
+            const span = document.createElement("span");
+            span.className = "dim";
+            span.textContent = "기각됨";
+            actions.append(span);
         }
-        return row(targetCell, reasonCell, actions);
+
+        return row(timeCell(report.createdAt), targetCell, reasonCell, actions);
     }
 
-    async function loadReports(page = 0) {
+    async function loadReports(page = 0, status = reportStatus) {
+        const seq = ++reportRequestSeq;
+        const countSeq = status === "PENDING" ? ++pendingCountSeq : null;
+        if (status !== reportStatus) {
+            reportPage = page;
+            $("#reports").replaceChildren(emptyRow(4, "불러오는 중입니다."));
+            $("#reports-page").textContent = "";
+            $("#reports-previous").disabled = true;
+            $("#reports-next").disabled = true;
+        }
+        reportStatus = status;
+        updateReportTabs();
         $("#reports-status").textContent = "";
         try {
-            const response = await fetch(`/api/v1/admin/reports?status=PENDING&page=${page}`, {
+            const response = await fetch(`/api/v1/admin/reports?status=${status}&page=${page}`, {
                 credentials: "same-origin"
             });
-            if (!response.ok) throw new Error();
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
-            if (data.content.length === 0 && page > 0) return loadReports(page - 1);
+            if (status === "PENDING" && countSeq === pendingCountSeq) {
+                updatePendingReportsState(data.page.totalElements);
+            }
+            if (seq !== reportRequestSeq) return;
+            if (data.content.length === 0 && page > 0) {
+                return loadReports(page - 1, status);
+            }
             reportPage = data.page.number;
-            $("#reports").replaceChildren(...data.content.map(reportRow));
-            $("#reports-page").textContent = data.page.totalPages === 0
-                ? "대기 중인 신고가 없습니다."
-                : `${reportPage + 1} / ${data.page.totalPages}`;
+            if (data.content.length === 0) {
+                $("#reports").replaceChildren(emptyRow(4, reportEmptyMessages[status]));
+                $("#reports-page").textContent = "";
+            } else {
+                $("#reports").replaceChildren(...data.content.map((item) => reportRow(item, status)));
+                $("#reports-page").textContent = `${reportPage + 1} / ${data.page.totalPages}`;
+            }
             $("#reports-previous").disabled = reportPage === 0;
             $("#reports-next").disabled = reportPage + 1 >= data.page.totalPages;
         } catch {
-            $("#reports-status").textContent = "대기 신고를 불러오지 못했습니다.";
+            if (status === "PENDING" && countSeq === pendingCountSeq) {
+                updatePendingReportsError();
+            }
+            if (seq !== reportRequestSeq) return;
+            $("#reports").replaceChildren(emptyRow(4, reportErrorMessages[status]));
+            $("#reports-page").textContent = "";
+            $("#reports-previous").disabled = true;
+            $("#reports-next").disabled = true;
+            $("#reports-status").textContent = reportErrorMessages[status];
         }
     }
-
-    $("#reports-previous").addEventListener("click", () => loadReports(reportPage - 1));
-    $("#reports-next").addEventListener("click", () => loadReports(reportPage + 1));
-    $("#refresh").addEventListener("click", () => loadReports(reportPage));
-    loadReports();
 
     const aiReasonLabels = {
         INAPPROPRIATE: "불쾌·부적절", MISMATCH: "사진과 안 맞음", PRIVACY: "개인정보 노출", OTHER: "기타"
     };
     const aiTargetLabels = { CATEGORY: "카테고리", TAG: "추천 태그" };
     let aiReportPage = 0;
+    let aiReportRequestSeq = 0;
 
     function aiReportRow(report) {
-        const link = document.createElement("a");
-        link.textContent = "사진 보기";
-        link.href = report.imageUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        const photo = cell("");
-        photo.append(link);
-        const targets = report.targets.map(target => aiTargetLabels[target]).join(", ");
-        const result = [report.furnitureCodes.join(", "), report.tags.join(" ")].filter(Boolean).join(" · ");
+        const contentCell = cell("");
+        const targets = document.createElement("strong");
+        targets.textContent = report.targets.map((target) => aiTargetLabels[target] || target).join(", ");
+        const meta = document.createElement("p");
+        meta.className = "dim target-meta";
+        meta.textContent = `${aiReasonLabels[report.reason] || report.reason} · @${report.handle}`;
+        contentCell.append(targets, meta);
+
+        const photo = cell("", "act");
+        if (report.imageUrl) {
+            const link = document.createElement("a");
+            link.className = "target-link";
+            link.textContent = "사진 보기";
+            link.href = report.imageUrl;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            photo.append(link);
+        } else {
+            photo.textContent = "—";
+        }
+        const resultCell = cell("");
+        const furnitureCodes = (report.furnitureCodes || []).filter(Boolean);
+        const aiTags = (report.tags || []).filter(Boolean);
+        if (furnitureCodes.length === 0 && aiTags.length === 0) {
+            resultCell.textContent = "—";
+        } else {
+            const chips = document.createElement("div");
+            chips.className = "chip-row";
+            for (const code of furnitureCodes) {
+                const chip = document.createElement("span");
+                chip.className = "kind-chip";
+                chip.textContent = code;
+                chips.append(chip);
+            }
+            for (const tag of aiTags) {
+                const chip = document.createElement("span");
+                chip.className = "tag-chip";
+                chip.textContent = tag;
+                chips.append(chip);
+            }
+            resultCell.append(chips);
+        }
         return row(
-            cell(new Date(report.createdAt).toLocaleString("ko-KR")),
-            cell(`${targets} · ${aiReasonLabels[report.reason]} (@${report.handle})`),
-            cell(result || "—"), photo
+            timeCell(report.createdAt),
+            contentCell,
+            resultCell,
+            photo
         );
     }
 
     async function loadAiReports(page = 0) {
+        const seq = ++aiReportRequestSeq;
         $("#ai-reports-status").textContent = "";
         try {
             const response = await fetch(`/api/v1/admin/ai-reports?page=${page}`, { credentials: "same-origin" });
-            if (!response.ok) throw new Error();
+            if (seq !== aiReportRequestSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
+            if (seq !== aiReportRequestSeq) return;
             if (data.content.length === 0 && page > 0) return loadAiReports(page - 1);
             aiReportPage = data.page.number;
-            $("#ai-reports").replaceChildren(...data.content.map(aiReportRow));
-            $("#ai-reports-page").textContent = data.page.totalPages === 0
-                ? "AI 추천 신고가 없습니다."
-                : `${aiReportPage + 1} / ${data.page.totalPages}`;
+            if (data.content.length === 0) {
+                $("#ai-reports").replaceChildren(emptyRow(4, "AI 추천 신고가 없습니다."));
+                $("#ai-reports-page").textContent = "";
+            } else {
+                $("#ai-reports").replaceChildren(...data.content.map(aiReportRow));
+                $("#ai-reports-page").textContent = `${aiReportPage + 1} / ${data.page.totalPages}`;
+            }
             $("#ai-reports-previous").disabled = aiReportPage === 0;
             $("#ai-reports-next").disabled = aiReportPage + 1 >= data.page.totalPages;
         } catch {
+            if (seq !== aiReportRequestSeq) return;
+            $("#ai-reports").replaceChildren(emptyRow(4, "AI 추천 신고를 불러오지 못했습니다."));
+            $("#ai-reports-page").textContent = "";
+            $("#ai-reports-previous").disabled = true;
+            $("#ai-reports-next").disabled = true;
             $("#ai-reports-status").textContent = "AI 추천 신고를 불러오지 못했습니다.";
         }
     }
 
+    const NOTICES_INITIAL_COUNT = 3;
+    let noticesRequestSeq = 0;
+    let noticesItems = [];
+    let noticesPage = 0;
+    let noticesTotalPages = 0;
+    let noticesExpanded = false;
+    let noticesLoadingMore = false;
+    let noticeSubmitting = false;
+
+    function setNoticeFormOpen(open) {
+        const form = $("#notice-form");
+        const toggle = $("#notice-compose-toggle");
+        form.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        if (open) {
+            $("#notices-status").textContent = "";
+            $("#notice-author").focus();
+        }
+    }
+
+    function noticeItemElement(notice) {
+        const li = document.createElement("li");
+        li.className = "notice-item";
+
+        const head = document.createElement("div");
+        head.className = "notice-head";
+
+        const meta = document.createElement("div");
+        meta.className = "notice-meta";
+
+        const author = document.createElement("strong");
+        author.className = "notice-author";
+        author.textContent = notice.author;
+
+        const date = new Date(notice.createdAt);
+        const time = document.createElement("time");
+        time.className = "notice-time";
+        time.dateTime = notice.createdAt;
+        time.textContent = shortDateTime.format(date);
+        time.title = fullDateTime.format(date);
+
+        meta.append(author, time);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn notice-delete";
+        deleteBtn.textContent = "삭제";
+        deleteBtn.addEventListener("click", async () => {
+            if (!window.confirm("이 공지를 삭제할까요?")) return;
+            $("#notices-status").textContent = "";
+            deleteBtn.disabled = true;
+            try {
+                const response = await fetch(`/api/v1/admin/notices/${notice.id}`, {
+                    method: "DELETE",
+                    credentials: "same-origin"
+                });
+                if (response.ok || response.status === 404) {
+                    await loadNotices();
+                    return;
+                }
+                throw new Error(`HTTP ${response.status}`);
+            } catch {
+                $("#notices-status").textContent = "공지를 삭제하지 못했습니다.";
+                deleteBtn.disabled = false;
+            }
+        });
+
+        head.append(meta, deleteBtn);
+
+        const content = document.createElement("p");
+        content.className = "notice-content";
+        content.textContent = notice.content;
+
+        li.append(head, content);
+        return li;
+    }
+
+    function renderNotices() {
+        const list = $("#notices-list");
+        const empty = $("#notices-empty");
+        const moreWrap = $("#notices-more-wrap");
+        const moreBtn = $("#notices-more");
+
+        if (noticesItems.length === 0) {
+            list.replaceChildren();
+            list.hidden = true;
+            moreWrap.hidden = true;
+            empty.className = "dim notice-empty";
+            empty.textContent = "등록된 공지가 없습니다.";
+            empty.hidden = false;
+            return;
+        }
+
+        const visible = noticesExpanded ? noticesItems : noticesItems.slice(0, NOTICES_INITIAL_COUNT);
+        list.replaceChildren(...visible.map(noticeItemElement));
+        list.hidden = false;
+        empty.hidden = true;
+
+        const hasMore = (!noticesExpanded && noticesItems.length > NOTICES_INITIAL_COUNT)
+            || (noticesPage + 1 < noticesTotalPages);
+        moreWrap.hidden = !hasMore;
+        moreBtn.disabled = noticesLoadingMore;
+    }
+
+    function renderNoticesError() {
+        const list = $("#notices-list");
+        const empty = $("#notices-empty");
+        const moreWrap = $("#notices-more-wrap");
+        noticesItems = [];
+        noticesPage = 0;
+        noticesTotalPages = 0;
+        noticesExpanded = false;
+        list.replaceChildren();
+        list.hidden = true;
+        moreWrap.hidden = true;
+        empty.className = "error-text notice-empty";
+        empty.textContent = "공지를 불러오지 못했습니다.";
+        empty.hidden = false;
+    }
+
+    async function loadNotices() {
+        const seq = ++noticesRequestSeq;
+        noticesLoadingMore = false;
+        $("#notices-status").textContent = "";
+        try {
+            const response = await fetch("/api/v1/admin/notices?page=0", { credentials: "same-origin" });
+            if (seq !== noticesRequestSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (seq !== noticesRequestSeq) return;
+            noticesItems = data.content || [];
+            noticesPage = data.page.number;
+            noticesTotalPages = data.page.totalPages;
+            renderNotices();
+        } catch {
+            if (seq !== noticesRequestSeq) return;
+            renderNoticesError();
+        }
+    }
+
+    async function loadMoreNotices() {
+        if (noticesLoadingMore) return;
+        $("#notices-status").textContent = "";
+        if (!noticesExpanded && noticesItems.length > NOTICES_INITIAL_COUNT) {
+            noticesExpanded = true;
+            renderNotices();
+            return;
+        }
+        if (noticesPage + 1 >= noticesTotalPages) return;
+
+        const seq = noticesRequestSeq;
+        const nextPage = noticesPage + 1;
+        noticesLoadingMore = true;
+        $("#notices-more").disabled = true;
+        try {
+            const response = await fetch(`/api/v1/admin/notices?page=${nextPage}`, { credentials: "same-origin" });
+            if (seq !== noticesRequestSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (seq !== noticesRequestSeq) return;
+            const seen = new Set(noticesItems.map((item) => item.id));
+            const appended = (data.content || []).filter((item) => !seen.has(item.id));
+            noticesItems = [...noticesItems, ...appended];
+            noticesPage = data.page.number;
+            noticesTotalPages = data.page.totalPages;
+            noticesExpanded = true;
+            noticesLoadingMore = false;
+            renderNotices();
+        } catch {
+            if (seq !== noticesRequestSeq) return;
+            noticesLoadingMore = false;
+            $("#notices-more").disabled = false;
+            $("#notices-status").textContent = "공지를 더 불러오지 못했습니다.";
+        }
+    }
+
+    async function submitNotice(event) {
+        event.preventDefault();
+        if (noticeSubmitting) return;
+
+        const authorInput = $("#notice-author");
+        const contentInput = $("#notice-content");
+        const author = authorInput.value.trim();
+        const content = contentInput.value.trim();
+
+        $("#notices-status").textContent = "";
+        if (!author || !content) {
+            $("#notices-status").textContent = "이름과 내용을 입력해 주세요.";
+            return;
+        }
+
+        const submitBtn = $("#notice-submit");
+        const cancelBtn = $("#notice-cancel");
+        const toggleBtn = $("#notice-compose-toggle");
+        noticeSubmitting = true;
+        submitBtn.disabled = true;
+        cancelBtn.disabled = true;
+        toggleBtn.disabled = true;
+
+        try {
+            const response = await fetch("/api/v1/admin/notices", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ author, content })
+            });
+            if (!response.ok) {
+                let message = "공지를 저장하지 못했습니다.";
+                try {
+                    const errorData = await response.json();
+                    if (errorData && Array.isArray(errorData.errors) && errorData.errors.length > 0) {
+                        message = errorData.errors[0].reason || message;
+                    } else if (errorData && errorData.message) {
+                        message = errorData.message;
+                    }
+                } catch {
+                    // ignore parse failure
+                }
+                $("#notices-status").textContent = message;
+                return;
+            }
+            authorInput.value = "";
+            contentInput.value = "";
+            setNoticeFormOpen(false);
+            await loadNotices();
+        } catch {
+            $("#notices-status").textContent = "공지를 저장하지 못했습니다.";
+        } finally {
+            noticeSubmitting = false;
+            submitBtn.disabled = false;
+            cancelBtn.disabled = false;
+            toggleBtn.disabled = false;
+        }
+    }
+
+    async function loadAll() {
+        const refresh = $("#refresh");
+        const days = $("#days");
+        refresh.disabled = true;
+        days.disabled = true;
+        try {
+            const tasks = [
+                loadNotices(),
+                loadDashboard(),
+                loadRecentErrors(),
+                loadReports(reportPage, reportStatus),
+                loadAiReports(aiReportPage)
+            ];
+            if (reportStatus !== "PENDING") {
+                tasks.push(loadPendingReportCount());
+            }
+            await Promise.all(tasks);
+        } finally {
+            refresh.disabled = false;
+            days.disabled = false;
+        }
+    }
+
+    async function onDaysChange() {
+        const refresh = $("#refresh");
+        const days = $("#days");
+        refresh.disabled = true;
+        days.disabled = true;
+        try {
+            await loadDashboard();
+        } finally {
+            refresh.disabled = false;
+            days.disabled = false;
+        }
+    }
+
+    for (const btn of $$("[data-chart-unit]")) {
+        btn.addEventListener("click", () => {
+            dailyChartUnit = btn.dataset.chartUnit;
+            if (lastDaily.length > 0) renderDaily(lastDaily);
+            else updateDailyControls();
+        });
+    }
+
+    for (const btn of $$("[data-chart-type]")) {
+        btn.addEventListener("click", () => {
+            dailyChartType = btn.dataset.chartType;
+            if (lastDaily.length > 0) renderDaily(lastDaily);
+            else updateDailyControls();
+        });
+    }
+
+    for (const tab of $$("[data-report-status]")) {
+        tab.addEventListener("click", () => {
+            const nextStatus = tab.dataset.reportStatus;
+            if (nextStatus === reportStatus && !$("#reports-status").textContent) return;
+            loadReports(0, nextStatus);
+        });
+    }
+
+    $("#todo-reports").addEventListener("click", () => {
+        if (reportStatus !== "PENDING") {
+            loadReports(0, "PENDING");
+        }
+    });
+
+    $("#notice-compose-toggle").addEventListener("click", () => {
+        setNoticeFormOpen($("#notice-form").hidden);
+    });
+    $("#notice-cancel").addEventListener("click", () => {
+        $("#notices-status").textContent = "";
+        setNoticeFormOpen(false);
+    });
+    $("#notice-form").addEventListener("submit", submitNotice);
+    $("#notices-more").addEventListener("click", loadMoreNotices);
+
+    $("#reports-previous").addEventListener("click", () => loadReports(reportPage - 1, reportStatus));
+    $("#reports-next").addEventListener("click", () => loadReports(reportPage + 1, reportStatus));
     $("#ai-reports-previous").addEventListener("click", () => loadAiReports(aiReportPage - 1));
     $("#ai-reports-next").addEventListener("click", () => loadAiReports(aiReportPage + 1));
-    $("#refresh").addEventListener("click", () => loadAiReports(aiReportPage));
-    loadAiReports();
+    $("#refresh").addEventListener("click", loadAll);
+    $("#days").addEventListener("change", onDaysChange);
+    window.addEventListener("hashchange", applyView);
 
-    $("#refresh").addEventListener("click", load);
-    $("#days").addEventListener("change", load);
-    load();
+    applyView();
+    loadAll();
 </script>
 </body>
 </html>
