@@ -20,7 +20,7 @@ sum by (provider, api) (increase(external_api_calls_total[24h]))
 
 ## 최근 500 오류
 
-`/admin.html`에서 관리자 HTTP Basic 계정으로 로그인하면 최근 미처리 서버 오류를 최신순으로 볼 수 있다. 표는 `GET /api/v1/admin/dashboard/recent-errors`의 결과를 사용한다. 앱 인스턴스마다 메모리에 최대 50건을 보관하며 재시작하면 비워진다.
+`/admin.html`에서 관리자 HTTP Basic 계정으로 로그인한 뒤 "서버 오류" 메뉴를 열면 최근 미처리 서버 오류를 최신순으로 볼 수 있다. 표는 `GET /api/v1/admin/dashboard/recent-errors`의 결과를 사용한다. 앱 인스턴스마다 메모리에 최대 50건을 보관하며 재시작하면 비워진다.
 
 시각, HTTP 메서드, MVC 라우트 패턴, 예외 클래스, 최대 300자의 메시지를 표시한다. 라우트 패턴을 확인할 수 없으면 경로를 비운다. 오류 메시지에 내부 정보가 들어갈 수 있으므로 운영 로그와 같은 수준으로 취급한다.
 

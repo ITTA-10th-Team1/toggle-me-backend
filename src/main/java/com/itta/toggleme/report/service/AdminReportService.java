@@ -139,7 +139,7 @@ public class AdminReportService {
         List<String> tags = itemTagRepository.findAllByItemIdOrderByPosition(item.getId()).stream()
                 .map(ItemTag::getName)
                 .toList();
-        return new Target(false, item.getMember().getHandle(), null, itemService.resolveImageUrl(item),
-                item.getMemo(), tags);
+        return new Target(false, item.getHiddenReason() != null, item.getMember().getHandle(), null,
+                itemService.resolveImageUrl(item), item.getMemo(), tags);
     }
 }
