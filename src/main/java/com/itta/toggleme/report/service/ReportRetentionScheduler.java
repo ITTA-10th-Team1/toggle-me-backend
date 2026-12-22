@@ -20,7 +20,7 @@ public class ReportRetentionScheduler {
             int deleted = retentionService.deleteExpired(Instant.now());
             log.info("보관 기간이 지난 신고 정리 deleted={}", deleted);
         } catch (RuntimeException e) {
-            log.warn("보관 기간이 지난 신고 정리 실패 cause={}", e.getClass().getSimpleName());
+            log.warn("보관 기간이 지난 신고 정리 실패", e);
         }
     }
 }

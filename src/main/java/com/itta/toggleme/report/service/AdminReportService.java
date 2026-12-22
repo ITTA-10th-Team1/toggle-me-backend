@@ -67,11 +67,18 @@ public class AdminReportService {
         var target = findTarget(reportId);
         if (target.getTargetType() == ReportTargetType.MEMBER) {
             memberRepository.findByIdForUpdate(target.getTargetId());
-            findReportForUpdate(reportId).dismiss();
+            Report report = findReportForUpdate(reportId);
+            if (report.getStatus() == ReportStatus.PENDING) {
+                report.dismiss();
+            }
             return;
         }
         var item = itemRepository.findByIdForUpdate(target.getTargetId());
-        findReportForUpdate(reportId).dismiss();
+        Report report = findReportForUpdate(reportId);
+        if (report.getStatus() != ReportStatus.PENDING) {
+            return;
+        }
+        report.dismiss();
         item.ifPresent(this::updateAutomaticHide);
     }
 
