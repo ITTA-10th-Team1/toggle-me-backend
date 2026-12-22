@@ -1518,10 +1518,12 @@
                     items: bucket.items
                 };
             }
-            const [y, m] = bucket.key.split("-");
+            const month = Number(bucket.key.slice(5));
+            const first = formatShortDate(bucket.first);
+            const range = bucket.first === bucket.last ? first : `${first} ~ ${formatShortDate(bucket.last)}`;
             return {
-                label: `${Number(m)}월`,
-                fullLabel: `${y}-${m}`,
+                label: `${month}월`,
+                fullLabel: `${bucket.key} (${range})`,
                 members: bucket.members,
                 items: bucket.items
             };
@@ -2007,24 +2009,19 @@
         }
 
         const reasonCell = cell("");
-        const uniqueReasons = report.reasons || [];
+        const reasonLabel = reasonLabels[report.reason] || report.reason;
         const reasonHead = document.createElement("strong");
-        if (uniqueReasons.length === 1) {
-            const only = uniqueReasons[0];
-            reasonHead.textContent = `${reasonLabels[only.reason] || only.reason} ${number.format(report.reportCount)}건`;
-        } else if (uniqueReasons.length > 1) {
-            reasonHead.textContent = `총 ${number.format(report.reportCount)}건`;
-        } else {
-            reasonHead.textContent = `${reasonLabels[report.reason] || report.reason} ${number.format(report.reportCount)}건`;
-        }
+        reasonHead.textContent = reasonLabel;
         reasonCell.append(reasonHead);
 
-        if (uniqueReasons.length > 1) {
+        if (report.reportCount >= 2) {
             const breakdown = document.createElement("p");
             breakdown.className = "dim target-meta";
-            breakdown.textContent = uniqueReasons
+            const reasons = (report.reasons || [])
                 .map((reason) => `${reasonLabels[reason.reason] || reason.reason} ${number.format(reason.count)}건`)
                 .join(", ");
+            const total = `이 대상 누적 ${number.format(report.reportCount)}건`;
+            breakdown.textContent = reasons ? `${total}: ${reasons}` : total;
             reasonCell.append(breakdown);
         }
 
@@ -2051,6 +2048,11 @@
                 button.disabled = action === "hide" && target.deleted;
                 button.dataset.disabled = String(button.disabled);
                 button.addEventListener("click", async () => {
+                    if (action === "dismiss") {
+                        const message = `이 ${typeLabel}에 대한 '${reasonLabel}' 신고를 기각할까요? 기각하면 이 신고로 다시 처리할 수 없습니다.`;
+                        const autoHideNote = report.targetType === "ITEM" ? " 자동으로 숨겨진 기록은 다시 공개될 수 있습니다." : "";
+                        if (!window.confirm(message + autoHideNote)) return;
+                    }
                     $("#reports-status").textContent = "";
                     buttons.forEach((control) => control.disabled = true);
                     try {
@@ -2089,6 +2091,10 @@
                     ? `/api/v1/admin/members/${report.targetId}/unsuspend`
                     : `/api/v1/admin/items/${report.targetId}/unhide`;
                 button.addEventListener("click", async () => {
+                    const message = isMember
+                        ? "이 회원의 정지를 해제할까요? 해제하면 이 신고로 다시 정지할 수 없습니다."
+                        : "이 기록의 숨김을 해제할까요? 해제하면 이 신고로 다시 숨길 수 없습니다.";
+                    if (!window.confirm(message)) return;
                     $("#reports-status").textContent = "";
                     button.disabled = true;
                     try {
@@ -2117,6 +2123,13 @@
     async function loadReports(page = 0, status = reportStatus) {
         const seq = ++reportRequestSeq;
         const countSeq = status === "PENDING" ? ++pendingCountSeq : null;
+        if (status !== reportStatus) {
+            reportPage = page;
+            $("#reports").replaceChildren(emptyRow(4, "불러오는 중입니다."));
+            $("#reports-page").textContent = "";
+            $("#reports-previous").disabled = true;
+            $("#reports-next").disabled = true;
+        }
         reportStatus = status;
         updateReportTabs();
         $("#reports-status").textContent = "";
