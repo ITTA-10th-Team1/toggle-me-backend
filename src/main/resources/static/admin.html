@@ -35,11 +35,13 @@
             word-break: keep-all;
         }
 
-        button, select { font: inherit; color: inherit; }
+        button, select, input, textarea { font: inherit; color: inherit; }
 
         a:focus-visible,
         button:focus-visible,
         select:focus-visible,
+        input:focus-visible,
+        textarea:focus-visible,
         summary:focus-visible {
             outline: 2px solid var(--ink);
             outline-offset: 2px;
@@ -220,11 +222,13 @@
         }
 
         #status:empty,
+        #notices-status:empty,
         #reports-status:empty,
         #ai-reports-status:empty {
             display: none;
         }
 
+        #notices-status,
         #reports-status,
         #ai-reports-status {
             margin-bottom: 10px;
@@ -377,8 +381,130 @@
             margin-top: 28px;
         }
 
+        .row.first {
+            margin-top: 0;
+            margin-bottom: 8px;
+        }
+
         .row h2 {
             margin: 0;
+        }
+
+        .notice-section {
+            margin-bottom: 24px;
+        }
+
+        .notice-form {
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            display: grid;
+            gap: 10px;
+        }
+
+        .notice-field {
+            display: grid;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .notice-field label {
+            color: var(--sub);
+            font-size: 12.5px;
+            font-weight: 500;
+        }
+
+        .notice-field input,
+        .notice-field textarea {
+            width: 100%;
+            min-width: 0;
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--ink);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .notice-field textarea {
+            resize: vertical;
+            min-height: 76px;
+        }
+
+        .notice-form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .notice-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .notice-item {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f2eee6;
+        }
+
+        .notice-item:last-child {
+            border-bottom: 0;
+        }
+
+        .notice-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .notice-meta {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+
+        .notice-author {
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .notice-time {
+            color: #76726a;
+            font-size: 12.5px;
+            white-space: nowrap;
+        }
+
+        .notice-delete {
+            min-height: 28px;
+            padding: 3px 10px;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: 500;
+            flex-shrink: 0;
+        }
+
+        .notice-content {
+            margin: 6px 0 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.55;
+        }
+
+        .notice-empty {
+            padding: 18px 16px;
+            text-align: center;
+        }
+
+        .notice-more {
+            padding: 10px 16px;
+            border-top: 1px solid #f2eee6;
+            display: flex;
+            justify-content: center;
         }
 
         .subrow {
@@ -1089,6 +1215,35 @@
         <p id="status" class="error-text" role="status" aria-live="polite"></p>
 
         <section id="section-overview" data-section="overview" aria-label="개요">
+            <div class="notice-section" aria-label="관리자 공지">
+                <div class="row first">
+                    <h2 class="first">공지</h2>
+                    <button id="notice-compose-toggle" type="button" class="btn" aria-expanded="false" aria-controls="notice-form">공지 쓰기</button>
+                </div>
+                <p id="notices-status" class="error-text" role="status" aria-live="polite"></p>
+                <form id="notice-form" class="box notice-form" hidden>
+                    <div class="notice-field">
+                        <label for="notice-author">이름</label>
+                        <input id="notice-author" name="author" type="text" maxlength="20" required>
+                    </div>
+                    <div class="notice-field">
+                        <label for="notice-content">내용</label>
+                        <textarea id="notice-content" name="content" rows="3" maxlength="500" required></textarea>
+                    </div>
+                    <div class="notice-form-actions">
+                        <button id="notice-submit" type="submit" class="btn k">저장</button>
+                        <button id="notice-cancel" type="button" class="btn">취소</button>
+                    </div>
+                </form>
+                <div id="notices-box" class="box">
+                    <p id="notices-empty" class="dim notice-empty">공지를 불러오는 중입니다.</p>
+                    <ul id="notices-list" class="notice-list" hidden></ul>
+                    <div id="notices-more-wrap" class="notice-more" hidden>
+                        <button id="notices-more" type="button" class="btn">더 보기</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="box todo" aria-label="확인할 일">
                 <a id="todo-reports" href="#reports">
                     <span id="todo-reports-label">대기 신고</span>
@@ -2257,6 +2412,241 @@
         }
     }
 
+    const NOTICES_INITIAL_COUNT = 3;
+    let noticesRequestSeq = 0;
+    let noticesItems = [];
+    let noticesPage = 0;
+    let noticesTotalPages = 0;
+    let noticesExpanded = false;
+    let noticesLoadingMore = false;
+    let noticeSubmitting = false;
+
+    function setNoticeFormOpen(open) {
+        const form = $("#notice-form");
+        const toggle = $("#notice-compose-toggle");
+        form.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        if (open) {
+            $("#notices-status").textContent = "";
+            $("#notice-author").focus();
+        }
+    }
+
+    function noticeItemElement(notice) {
+        const li = document.createElement("li");
+        li.className = "notice-item";
+
+        const head = document.createElement("div");
+        head.className = "notice-head";
+
+        const meta = document.createElement("div");
+        meta.className = "notice-meta";
+
+        const author = document.createElement("strong");
+        author.className = "notice-author";
+        author.textContent = notice.author;
+
+        const date = new Date(notice.createdAt);
+        const time = document.createElement("time");
+        time.className = "notice-time";
+        time.dateTime = notice.createdAt;
+        time.textContent = shortDateTime.format(date);
+        time.title = fullDateTime.format(date);
+
+        meta.append(author, time);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn notice-delete";
+        deleteBtn.textContent = "삭제";
+        deleteBtn.addEventListener("click", async () => {
+            if (!window.confirm("이 공지를 삭제할까요?")) return;
+            $("#notices-status").textContent = "";
+            deleteBtn.disabled = true;
+            try {
+                const response = await fetch(`/api/v1/admin/notices/${notice.id}`, {
+                    method: "DELETE",
+                    credentials: "same-origin"
+                });
+                if (response.ok || response.status === 404) {
+                    await loadNotices();
+                    return;
+                }
+                throw new Error(`HTTP ${response.status}`);
+            } catch {
+                $("#notices-status").textContent = "공지를 삭제하지 못했습니다.";
+                deleteBtn.disabled = false;
+            }
+        });
+
+        head.append(meta, deleteBtn);
+
+        const content = document.createElement("p");
+        content.className = "notice-content";
+        content.textContent = notice.content;
+
+        li.append(head, content);
+        return li;
+    }
+
+    function renderNotices() {
+        const list = $("#notices-list");
+        const empty = $("#notices-empty");
+        const moreWrap = $("#notices-more-wrap");
+        const moreBtn = $("#notices-more");
+
+        if (noticesItems.length === 0) {
+            list.replaceChildren();
+            list.hidden = true;
+            moreWrap.hidden = true;
+            empty.className = "dim notice-empty";
+            empty.textContent = "등록된 공지가 없습니다.";
+            empty.hidden = false;
+            return;
+        }
+
+        const visible = noticesExpanded ? noticesItems : noticesItems.slice(0, NOTICES_INITIAL_COUNT);
+        list.replaceChildren(...visible.map(noticeItemElement));
+        list.hidden = false;
+        empty.hidden = true;
+
+        const hasMore = (!noticesExpanded && noticesItems.length > NOTICES_INITIAL_COUNT)
+            || (noticesPage + 1 < noticesTotalPages);
+        moreWrap.hidden = !hasMore;
+        moreBtn.disabled = noticesLoadingMore;
+    }
+
+    function renderNoticesError() {
+        const list = $("#notices-list");
+        const empty = $("#notices-empty");
+        const moreWrap = $("#notices-more-wrap");
+        noticesItems = [];
+        noticesPage = 0;
+        noticesTotalPages = 0;
+        noticesExpanded = false;
+        list.replaceChildren();
+        list.hidden = true;
+        moreWrap.hidden = true;
+        empty.className = "error-text notice-empty";
+        empty.textContent = "공지를 불러오지 못했습니다.";
+        empty.hidden = false;
+    }
+
+    async function loadNotices() {
+        const seq = ++noticesRequestSeq;
+        noticesLoadingMore = false;
+        $("#notices-status").textContent = "";
+        try {
+            const response = await fetch("/api/v1/admin/notices?page=0", { credentials: "same-origin" });
+            if (seq !== noticesRequestSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (seq !== noticesRequestSeq) return;
+            noticesItems = data.content || [];
+            noticesPage = data.page.number;
+            noticesTotalPages = data.page.totalPages;
+            renderNotices();
+        } catch {
+            if (seq !== noticesRequestSeq) return;
+            renderNoticesError();
+        }
+    }
+
+    async function loadMoreNotices() {
+        if (noticesLoadingMore) return;
+        $("#notices-status").textContent = "";
+        if (!noticesExpanded && noticesItems.length > NOTICES_INITIAL_COUNT) {
+            noticesExpanded = true;
+            renderNotices();
+            return;
+        }
+        if (noticesPage + 1 >= noticesTotalPages) return;
+
+        const seq = noticesRequestSeq;
+        const nextPage = noticesPage + 1;
+        noticesLoadingMore = true;
+        $("#notices-more").disabled = true;
+        try {
+            const response = await fetch(`/api/v1/admin/notices?page=${nextPage}`, { credentials: "same-origin" });
+            if (seq !== noticesRequestSeq) return;
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (seq !== noticesRequestSeq) return;
+            const seen = new Set(noticesItems.map((item) => item.id));
+            const appended = (data.content || []).filter((item) => !seen.has(item.id));
+            noticesItems = [...noticesItems, ...appended];
+            noticesPage = data.page.number;
+            noticesTotalPages = data.page.totalPages;
+            noticesExpanded = true;
+            noticesLoadingMore = false;
+            renderNotices();
+        } catch {
+            if (seq !== noticesRequestSeq) return;
+            noticesLoadingMore = false;
+            $("#notices-more").disabled = false;
+            $("#notices-status").textContent = "공지를 더 불러오지 못했습니다.";
+        }
+    }
+
+    async function submitNotice(event) {
+        event.preventDefault();
+        if (noticeSubmitting) return;
+
+        const authorInput = $("#notice-author");
+        const contentInput = $("#notice-content");
+        const author = authorInput.value.trim();
+        const content = contentInput.value.trim();
+
+        $("#notices-status").textContent = "";
+        if (!author || !content) {
+            $("#notices-status").textContent = "이름과 내용을 입력해 주세요.";
+            return;
+        }
+
+        const submitBtn = $("#notice-submit");
+        const cancelBtn = $("#notice-cancel");
+        const toggleBtn = $("#notice-compose-toggle");
+        noticeSubmitting = true;
+        submitBtn.disabled = true;
+        cancelBtn.disabled = true;
+        toggleBtn.disabled = true;
+
+        try {
+            const response = await fetch("/api/v1/admin/notices", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ author, content })
+            });
+            if (!response.ok) {
+                let message = "공지를 저장하지 못했습니다.";
+                try {
+                    const errorData = await response.json();
+                    if (errorData && Array.isArray(errorData.errors) && errorData.errors.length > 0) {
+                        message = errorData.errors[0].reason || message;
+                    } else if (errorData && errorData.message) {
+                        message = errorData.message;
+                    }
+                } catch {
+                    // ignore parse failure
+                }
+                $("#notices-status").textContent = message;
+                return;
+            }
+            authorInput.value = "";
+            contentInput.value = "";
+            setNoticeFormOpen(false);
+            await loadNotices();
+        } catch {
+            $("#notices-status").textContent = "공지를 저장하지 못했습니다.";
+        } finally {
+            noticeSubmitting = false;
+            submitBtn.disabled = false;
+            cancelBtn.disabled = false;
+            toggleBtn.disabled = false;
+        }
+    }
+
     async function loadAll() {
         const refresh = $("#refresh");
         const days = $("#days");
@@ -2264,6 +2654,7 @@
         days.disabled = true;
         try {
             const tasks = [
+                loadNotices(),
                 loadDashboard(),
                 loadRecentErrors(),
                 loadReports(reportPage, reportStatus),
@@ -2321,6 +2712,16 @@
             loadReports(0, "PENDING");
         }
     });
+
+    $("#notice-compose-toggle").addEventListener("click", () => {
+        setNoticeFormOpen($("#notice-form").hidden);
+    });
+    $("#notice-cancel").addEventListener("click", () => {
+        $("#notices-status").textContent = "";
+        setNoticeFormOpen(false);
+    });
+    $("#notice-form").addEventListener("submit", submitNotice);
+    $("#notices-more").addEventListener("click", loadMoreNotices);
 
     $("#reports-previous").addEventListener("click", () => loadReports(reportPage - 1, reportStatus));
     $("#reports-next").addEventListener("click", () => loadReports(reportPage + 1, reportStatus));
