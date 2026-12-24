@@ -71,15 +71,19 @@ class KakaoOAuthClientTest {
     }
 
     @Test
-    void 틀리거나_이미_쓴_코드는_유효하지_않은_토큰으로_본다(CapturedOutput output) {
+    void 틀리거나_이미_쓴_코드는_유효하지_않은_토큰으로_보고_오류_식별자만_기록한다(CapturedOutput output) {
         KakaoOAuthClient client = client(null);
         server.expect(requestTo(TOKEN_URL))
                 .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
-                        .body("{\"error\":\"invalid_grant\",\"error_code\":\"KOE320\"}"));
+                        .body("""
+                                {"error":"invalid_grant","error_code":"KOE320",
+                                 "error_description":"authorization code not found for used-code"}
+                                """));
 
         assertThatThrownBy(() -> client.exchangeCode("used-code", REDIRECT_URI))
                 .isInstanceOf(InvalidKakaoTokenException.class);
-        assertThat(output).doesNotContain("Kakao token exchange failed");
+        assertThat(output).contains("Kakao token exchange failed status=400 error=invalid_grant errorCode=KOE320")
+                .doesNotContain("used-code", REDIRECT_URI, "rest-key");
     }
 
     @Test
