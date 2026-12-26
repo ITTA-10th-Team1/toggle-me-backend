@@ -89,10 +89,10 @@ public class KakaoOAuthClient {
                         HttpStatusCode status = response.getStatusCode();
                         OAuthErrorResponse body = KakaoErrorResponse.read(response, OAuthErrorResponse.class);
                         String error = body == null ? null : body.error();
+                        logFailure(status.value(), error, body == null ? null : body.errorCode());
                         if (status.is4xxClientError() && "invalid_grant".equals(error)) {
                             throw new InvalidKakaoTokenException();
                         }
-                        logFailure(status.value(), error, body == null ? null : body.errorCode());
                         throw new KakaoApiException();
                     })
                     .toEntity(TokenResponse.class);
