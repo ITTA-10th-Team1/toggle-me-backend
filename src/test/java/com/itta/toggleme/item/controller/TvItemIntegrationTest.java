@@ -1,6 +1,7 @@
 package com.itta.toggleme.item.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -8,8 +9,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,6 +28,9 @@ import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient;
 import com.itta.toggleme.item.client.YouTubeOEmbedClient.OEmbedResponse;
 import com.itta.toggleme.item.domain.Item;
+import com.itta.toggleme.item.domain.ItemHiddenReason;
+import com.itta.toggleme.item.domain.ItemVisibility;
+import com.itta.toggleme.item.domain.YouTubeLink;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.member.ConsentFixtures;
 import com.itta.toggleme.member.domain.ConsentType;
@@ -37,12 +43,16 @@ import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.service.RoomService;
 import com.jayway.jsonpath.JsonPath;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,9 +70,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -72,6 +84,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class TvItemIntegrationTest {
 
     private static final String VIDEO_ID = "dQw4w9WgXcQ";
+    private static final String SECOND_VIDEO_ID = "abcdefghijk";
+    private static final String THIRD_VIDEO_ID = "lmnopqrstuv";
+    private static final String SECOND_LINK = "https://www.youtube.com/shorts/" + SECOND_VIDEO_ID;
+    private static final String THIRD_LINK = "https://www.youtube.com/watch?v=" + THIRD_VIDEO_ID;
     private static final String LINK = "https://youtu.be/" + VIDEO_ID + "?si=abc";
     private static final String CANONICAL_LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     private static final String THUMBNAIL = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
@@ -107,6 +123,9 @@ class TvItemIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
     private ImageAnalysisWorker imageAnalysisWorker;
 
     @Autowired
@@ -133,10 +152,20 @@ class TvItemIntegrationTest {
         member = memberRepository.save(
                 Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
         ConsentFixtures.agreeRequired(consentService, member.getId());
-        consentService.agree(member.getId(), Set.of(ConsentType.AI_PHOTO));
         bearer = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
-        roomService.createRoomWithAllFurniture(member);
+        if (TestTransaction.isActive()) {
+            consentService.agree(member.getId(), Set.of(ConsentType.AI_PHOTO));
+            roomService.createRoomWithAllFurniture(member);
+        }
         tvId = furnitureTypeRepository.findByCode(FurnitureType.TV_CODE).orElseThrow().getId();
+    }
+
+    @AfterEach
+    void deleteCommittedFixtures() {
+        if (!TestTransaction.isActive()) {
+            jdbcTemplate.update("delete from item where member_id = ?", member.getId());
+            jdbcTemplate.update("delete from member where id = ?", member.getId());
+        }
     }
 
     @Test
@@ -162,14 +191,15 @@ class TvItemIntegrationTest {
                 furnitureTypeRepository.findById(tvId).orElseThrow());
         analysis.complete(new ImageAnalysisResult(List.of("영상"), List.of()));
         Long analysisId = imageAnalysisRepository.saveAndFlush(analysis).getId();
-        given(youTubeDataClient.findSnippet(VIDEO_ID)).willAnswer(call -> {
+        given(youTubeDataClient.hasAgeRestrictedVideo(List.of(VIDEO_ID))).willAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return new VideoSnippet(TITLE, CHANNEL, null, List.of(), false);
+            return false;
         });
 
         String created = create(tvId, photoFields(imageKey) + LINK_FIELDS + ",\"tags\":[\" #영상 \"]")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
+                .andExpect(jsonPath("$.linkUrls[0]").value(CANONICAL_LINK))
                 .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.tags[0]").value("영상"))
@@ -177,7 +207,8 @@ class TvItemIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         Number id = JsonPath.read(created, "$.id");
 
-        Item item = itemRepository.findById(id.longValue()).orElseThrow();
+        Item item = reloadItem(id.longValue());
+        assertThat(item.getLinkUrls()).containsExactly(CANONICAL_LINK);
         assertThat(item.getImageKey()).isEqualTo(imageKey);
         assertThat(item.getLinkUrl()).isEqualTo(CANONICAL_LINK);
         assertThat(item.getLinkTitle()).isNull();
@@ -187,16 +218,17 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
                 .andExpect(jsonPath("$.linkTitle").value(nullValue()))
-                .andExpect(jsonPath("$.analysisId").value(analysisId));
+                .andExpect(jsonPath("$.analysisId").value(analysisId))
+                .andExpect(jsonPath("$.linkUrls[0]").value(CANONICAL_LINK));
         verify(imageService).isUploadedBy(member.getId(), imageKey);
-        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID));
         verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
-    void Data_API가_실패해도_제목_없이_사진과_링크를_저장한다() throws Exception {
+    void 연령_제한이_없으면_제목_없이_사진과_링크를_저장한다() throws Exception {
         String imageKey = uploadedPhoto();
-        given(youTubeDataClient.findSnippet(VIDEO_ID)).willReturn(null);
+        given(youTubeDataClient.hasAgeRestrictedVideo(List.of(VIDEO_ID))).willReturn(false);
 
         create(tvId, photoFields(imageKey) + LINK_FIELDS)
                 .andExpect(status().isCreated())
@@ -204,24 +236,23 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.linkTitle").value(nullValue()))
                 .andExpect(jsonPath("$.imageUrl").value("https://view/" + imageKey));
 
-        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID));
         verifyNoInteractions(youTubeOEmbedClient);
     }
 
     @Test
-    void 사진과_연령_제한_링크는_저장하지_않는다() throws Exception {
+    void 여러_링크_중_연령_제한_영상이_하나라도_있으면_기록을_저장하지_않는다() throws Exception {
         String imageKey = uploadedPhoto();
         long before = itemRepository.count();
-        given(youTubeDataClient.findSnippet(VIDEO_ID))
-                .willReturn(new VideoSnippet(TITLE, CHANNEL, null, List.of(), true));
+        given(youTubeDataClient.hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID))).willReturn(true);
 
-        create(tvId, photoFields(imageKey) + LINK_FIELDS)
+        create(tvId, photoFields(imageKey) + "," + linkUrls(LINK, SECOND_LINK))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ITEM_LINK_AGE_RESTRICTED"))
                 .andExpect(jsonPath("$.message").value("연령 제한이 있는 영상은 기록할 수 없어요."));
 
         assertThat(itemRepository.count()).isEqualTo(before);
-        verify(youTubeDataClient).findSnippet(VIDEO_ID);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID));
         verifyNoInteractions(youTubeOEmbedClient);
     }
 
@@ -239,6 +270,7 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.imageUrl").value(THUMBNAIL))
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
                 .andExpect(jsonPath("$.linkTitle").value(TITLE))
+                .andExpect(jsonPath("$.linkUrls[0]").value(CANONICAL_LINK))
                 .andExpect(jsonPath("$.analysisId").value(nullValue()));
         mockMvc.perform(get("/api/v1/items/all").header("Authorization", bearer))
                 .andExpect(status().isOk())
@@ -352,6 +384,269 @@ class TvItemIntegrationTest {
     }
 
     @Test
+    void 여러_링크를_보낸_순서대로_저장한다() throws Exception {
+        String response = create(tvId, photoFields(uploadedPhoto()) + "," + linkUrls(SECOND_LINK, LINK, THIRD_LINK))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.linkUrl").value(SECOND_LINK))
+                .andExpect(jsonPath("$.linkUrls").value(contains(SECOND_LINK, CANONICAL_LINK, THIRD_LINK)))
+                .andReturn().getResponse().getContentAsString();
+
+        Number id = JsonPath.read(response, "$.id");
+        assertThat(reloadItem(id.longValue()).getLinkUrls()).containsExactly(SECOND_LINK, CANONICAL_LINK, THIRD_LINK);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID, VIDEO_ID, THIRD_VIDEO_ID));
+    }
+
+    @Test
+    void 목록과_단일_링크를_함께_보내면_목록을_쓴다() throws Exception {
+        create(tvId, photoFields(uploadedPhoto()) + LINK_FIELDS + "," + linkUrls(SECOND_LINK))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.linkUrl").value(SECOND_LINK))
+                .andExpect(jsonPath("$.linkUrls").value(contains(SECOND_LINK)));
+
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID));
+    }
+
+    @Test
+    void 링크_열_개는_저장하고_열한_개는_거부한다() throws Exception {
+        String[] urls = IntStream.range(0, 11).mapToObj(i -> "https://youtu.be/video%06d".formatted(i))
+                .toArray(String[]::new);
+        String[] ten = Arrays.copyOf(urls, 10);
+
+        create(tvId, photoFields(uploadedPhoto()) + "," + linkUrls(ten))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.linkUrls.length()").value(10));
+        create(tvId, photoFields(uploadedPhoto("another.jpg")) + "," + linkUrls(urls))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].reason").value("링크는 10개까지 넣을 수 있습니다."));
+    }
+
+    @Test
+    void 같은_영상의_주소가_여러_개면_첫_주소만_남긴다() throws Exception {
+        String sameVideoOtherUrl = "https://youtu.be/" + SECOND_VIDEO_ID;
+
+        String response = create(tvId,
+                photoFields(uploadedPhoto()) + "," + linkUrls(SECOND_LINK, LINK, sameVideoOtherUrl))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.linkUrls").value(contains(SECOND_LINK, CANONICAL_LINK)))
+                .andReturn().getResponse().getContentAsString();
+
+        Number id = JsonPath.read(response, "$.id");
+        assertThat(reloadItem(id.longValue()).getLinkUrls()).containsExactly(SECOND_LINK, CANONICAL_LINK);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID, VIDEO_ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\" \"", "\"https://example.org/video\""})
+    void 목록에_유튜브_링크가_아닌_값이_하나라도_있으면_기록하지_않는다(String invalid) throws Exception {
+        long before = itemRepository.count();
+
+        create(tvId, photoFields(uploadedPhoto()) + ",\"linkUrls\":[\"" + LINK + "\"," + invalid + "]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_INVALID"));
+
+        assertThat(itemRepository.count()).isEqualTo(before);
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 링크를_추가하고_지우고_순서를_바꾸고_전부_비운다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+
+        update(id, linkUrls(LINK, SECOND_LINK)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrls").value(contains(CANONICAL_LINK, SECOND_LINK)));
+        assertThat(reloadItem(id).getLinkUrls()).containsExactly(CANONICAL_LINK, SECOND_LINK);
+
+        update(id, linkUrls(SECOND_LINK, LINK)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrl").value(SECOND_LINK));
+        Item reordered = reloadItem(id);
+        assertThat(reordered.getLinkUrls()).containsExactly(SECOND_LINK, CANONICAL_LINK);
+        assertThat(reordered.getLinkUrl()).isEqualTo(SECOND_LINK);
+        assertThat(reordered.getLinkThumbnailUrl())
+                .isEqualTo("https://i.ytimg.com/vi/" + SECOND_VIDEO_ID + "/hqdefault.jpg");
+
+        update(id, linkUrls(SECOND_LINK)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrls").value(contains(SECOND_LINK)));
+        assertThat(reloadItem(id).getLinkUrls()).containsExactly(SECOND_LINK);
+
+        update(id, linkUrls()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrl").value(nullValue()))
+                .andExpect(jsonPath("$.linkUrls").isEmpty());
+        assertThat(reloadItem(id).getLinkUrls()).isEmpty();
+        assertThat(jdbcTemplate.queryForObject("""
+                select link_urls is null and link_url is null and link_title is null and link_thumbnail_url is null
+                from item where id = ?
+                """, Boolean.class, id)).isTrue();
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID));
+        verifyNoMoreInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 링크를_보내지_않으면_목록은_유지하고_유튜브를_호출하지_않는다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK, SECOND_LINK).getId();
+
+        update(id, "\"memo\":\"새 메모\",\"visibility\":\"PRIVATE\"").andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrls").value(contains(CANONICAL_LINK, SECOND_LINK)));
+        update(id, "\"linkUrls\":null").andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrls").value(contains(CANONICAL_LINK, SECOND_LINK)));
+
+        Item item = reloadItem(id);
+        assertThat(item.getLinkUrls()).containsExactly(CANONICAL_LINK, SECOND_LINK);
+        assertThat(item.getMemo()).isEqualTo("새 메모");
+        assertThat(item.getVisibility()).isEqualTo(ItemVisibility.PRIVATE);
+        verifyNoInteractions(youTubeDataClient, youTubeOEmbedClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 수정할_때_새_영상_ID만_트랜잭션_밖에서_확인한다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+        List<String> newIds = List.of(SECOND_VIDEO_ID, THIRD_VIDEO_ID);
+        given(youTubeDataClient.hasAgeRestrictedVideo(newIds)).willAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return false;
+        });
+
+        String sameVideoOtherUrl = "https://www.youtube.com/shorts/" + VIDEO_ID;
+        update(id, linkUrls(SECOND_LINK, sameVideoOtherUrl, THIRD_LINK)).andExpect(status().isOk());
+
+        verify(youTubeDataClient).hasAgeRestrictedVideo(newIds);
+        verifyNoMoreInteractions(youTubeDataClient);
+        assertThat(reloadItem(id).getLinkUrls()).containsExactly(SECOND_LINK, sameVideoOtherUrl, THIRD_LINK);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 수정할_새_영상이_연령_제한이면_링크와_메모와_공개_여부를_유지한다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+        given(youTubeDataClient.hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID))).willReturn(true);
+
+        update(id, linkUrls(SECOND_LINK, LINK) + ",\"memo\":\"새 메모\",\"visibility\":\"PRIVATE\"")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_AGE_RESTRICTED"));
+
+        Item item = reloadItem(id);
+        assertThat(item.getLinkUrls()).containsExactly(CANONICAL_LINK);
+        assertThat(item.getMemo()).isEqualTo("기존 메모");
+        assertThat(item.getVisibility()).isEqualTo(ItemVisibility.PUBLIC);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void TV가_아닌_기록의_수정은_빈_목록만_허용한다() throws Exception {
+        Long fridgeId = furnitureTypeRepository.findByCode("fridge").orElseThrow().getId();
+        Long id = storePhotoItem(fridgeId).getId();
+
+        update(id, linkUrls(LINK)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_NOT_ALLOWED"));
+        update(id, linkUrls()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrls").isEmpty());
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 다른_회원이나_격리된_기록은_수정할_수_없고_유튜브를_호출하지_않는다() throws Exception {
+        Item item = storePhotoItem(tvId, LINK);
+        Member other = memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "다른 회원"));
+        try {
+            String otherBearer = "Bearer " + jwtTokenProvider.createAccessToken(other.getId());
+            update(otherBearer, item.getId(), linkUrls(SECOND_LINK)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));
+        } finally {
+            memberRepository.delete(other);
+        }
+
+        item.hide(ItemHiddenReason.CHILD_SAFETY);
+        itemRepository.saveAndFlush(item);
+        update(item.getId(), linkUrls(SECOND_LINK)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 유튜브_확인_중_격리된_기록은_저장_직전에_거부한다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+        given(youTubeDataClient.hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID))).willAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            jdbcTemplate.update("update item set hidden_reason = 'CHILD_SAFETY' where id = ?", id);
+            return false;
+        });
+
+        update(id, linkUrls(SECOND_LINK)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));
+
+        Item item = reloadItem(id);
+        assertThat(item.isQuarantined()).isTrue();
+        assertThat(item.getLinkUrls()).containsExactly(CANONICAL_LINK);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 링크를_한_칸에만_저장한_옛_기록에_링크를_추가하고_첫_링크는_둔_채_순서를_바꾼다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+        jdbcTemplate.update("update item set link_urls = null, link_title = ? where id = ?", TITLE, id);
+
+        update(id, linkUrls(LINK, SECOND_LINK, THIRD_LINK)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkUrls").value(contains(CANONICAL_LINK, SECOND_LINK, THIRD_LINK)))
+                .andExpect(jsonPath("$.linkTitle").value(TITLE));
+        update(id, linkUrls(LINK, THIRD_LINK, SECOND_LINK)).andExpect(status().isOk());
+
+        assertThat(reloadItem(id).getLinkUrls()).containsExactly(CANONICAL_LINK, THIRD_LINK, SECOND_LINK);
+        // 옛 기록에 이미 있던 영상은 다시 확인하지 않는다
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID, THIRD_VIDEO_ID));
+        verifyNoMoreInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 사진_없는_옛_기록에서는_마지막_링크를_지울_수_없다() throws Exception {
+        Item legacy = Item.recordLink(member, furnitureTypeRepository.findById(tvId).orElseThrow(),
+                LocalDate.of(2026, 1, 1), YouTubeLink.parse(LINK), TITLE, null, ItemVisibility.PUBLIC);
+        Long id = itemRepository.saveAndFlush(legacy).getId();
+
+        update(id, linkUrls()).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_MEDIA_INVALID"));
+
+        assertThat(reloadItem(id).getLinkUrls()).containsExactly(CANONICAL_LINK);
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 생성과_수정에서_너무_긴_링크를_거부한다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+        String links = linkUrls(LINK + "&suffix=" + "x".repeat(500));
+
+        create(tvId, photoFields(uploadedPhoto("new.jpg")) + "," + links).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].reason").value("링크 주소가 너무 깁니다."));
+        update(id, links).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].reason").value("링크 주소가 너무 깁니다."));
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 수정_요청에_잘못된_값이_있으면_유튜브를_호출하지_않는다() throws Exception {
+        Long id = storePhotoItem(tvId, LINK).getId();
+        String[] tooMany = IntStream.range(0, 11).mapToObj(i -> LINK).toArray(String[]::new);
+
+        update(id, linkUrls(tooMany)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].reason").value("링크는 10개까지 넣을 수 있습니다."));
+        update(id, linkUrls(SECOND_LINK, "https://example.org/video")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_INVALID"));
+        update(id, linkUrls(SECOND_LINK) + ",\"memo\":\"FuCk\"").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CONTENT_NOT_ALLOWED"));
+
+        assertThat(reloadItem(id).getLinkUrls()).containsExactly(CANONICAL_LINK);
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @Test
     void TV에_사진을_저장하고_같은_사진의_재사용을_막는다() throws Exception {
         String imageKey = uploadedPhoto();
         String photo = photoFields(imageKey);
@@ -378,7 +673,7 @@ class TvItemIntegrationTest {
         create(tvId, photoFields("images/test.jpg") + LINK_FIELDS)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
-        verify(youTubeDataClient, times(9)).findSnippet(VIDEO_ID);
+        verify(youTubeDataClient, times(9)).hasAgeRestrictedVideo(List.of(VIDEO_ID));
         verifyNoInteractions(youTubeOEmbedClient);
     }
 
@@ -659,6 +954,38 @@ class TvItemIntegrationTest {
                 .header("Authorization", authorization)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"url\":\"%s\"}".formatted(url)));
+    }
+
+    private Item storePhotoItem(Long furnitureTypeId, String... urls) {
+        Item item = Item.record(member, furnitureTypeRepository.findById(furnitureTypeId).orElseThrow(),
+                LocalDate.of(2026, 1, 1), uploadedPhoto(), "기존 메모", ItemVisibility.PUBLIC);
+        item.replaceLinks(Arrays.stream(urls).map(YouTubeLink::parse).toList());
+        return itemRepository.saveAndFlush(item);
+    }
+
+    private Item reloadItem(Long id) {
+        if (TestTransaction.isActive()) {
+            entityManager.flush();
+            entityManager.clear();
+        }
+        return itemRepository.findById(id).orElseThrow();
+    }
+
+    private String linkUrls(String... urls) {
+        return Arrays.stream(urls)
+                .map(url -> "\"" + url + "\"")
+                .collect(Collectors.joining(",", "\"linkUrls\":[", "]"));
+    }
+
+    private ResultActions update(Long itemId, String fields) throws Exception {
+        return update(bearer, itemId, fields);
+    }
+
+    private ResultActions update(String authorization, Long itemId, String fields) throws Exception {
+        return mockMvc.perform(patch("/api/v1/items/{id}", itemId)
+                .header("Authorization", authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{" + fields + "}"));
     }
 
     private ResultActions create(Long furnitureTypeId, String fields) throws Exception {

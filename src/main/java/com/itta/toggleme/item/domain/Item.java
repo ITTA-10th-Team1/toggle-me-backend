@@ -15,10 +15,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Entity
@@ -46,6 +50,9 @@ public class Item extends BaseTimeEntity {
 
     @Column(name = "link_url", length = 500)
     private String linkUrl;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<String> linkUrls;
 
     @Column(name = "link_title", length = 200)
     private String linkTitle;
@@ -108,14 +115,34 @@ public class Item extends BaseTimeEntity {
             ItemVisibility visibility
     ) {
         Item item = new Item(member, furnitureType, recordedOn, null, memo, visibility);
-        item.attachYouTubeLink(link, title);
+        item.linkUrl = link.url();
+        item.linkTitle = title;
+        item.linkThumbnailUrl = link.thumbnailUrl();
         return item;
     }
 
-    public void attachYouTubeLink(YouTubeLink link, String title) {
-        this.linkUrl = link.url();
-        this.linkTitle = title;
-        this.linkThumbnailUrl = link.thumbnailUrl();
+    public List<String> getLinkUrls() {
+        if (linkUrls != null) {
+            return List.copyOf(linkUrls);
+        }
+        return linkUrl == null ? List.of() : List.of(linkUrl);
+    }
+
+    public void replaceLinks(List<YouTubeLink> links) {
+        if (links.isEmpty()) {
+            this.linkUrls = null;
+            this.linkUrl = null;
+            this.linkTitle = null;
+            this.linkThumbnailUrl = null;
+            return;
+        }
+        YouTubeLink first = links.getFirst();
+        if (!Objects.equals(linkUrl, first.url())) {
+            this.linkTitle = null;
+        }
+        this.linkUrls = links.stream().map(YouTubeLink::url).toList();
+        this.linkUrl = first.url();
+        this.linkThumbnailUrl = first.thumbnailUrl();
     }
 
     public void hide(ItemHiddenReason reason) {
