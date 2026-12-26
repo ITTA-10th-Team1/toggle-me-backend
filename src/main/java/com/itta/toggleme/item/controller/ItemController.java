@@ -43,7 +43,7 @@ public class ItemController {
     private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 선택, 태그 0~3개)",
+    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 최대 10개, 태그 0~3개)",
             description = "TV 기록에 붙이는 유튜브 링크가 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
@@ -125,7 +125,8 @@ public class ItemController {
         return ResponseEntity.ok(itemRecommendationService.recommend(memberId(jwt), itemId));
     }
 
-    @Operation(summary = "기록 수정 (메모·공개 여부만. 보낸 값만 바꿈, 메모는 빈 문자열이면 삭제)")
+    @Operation(summary = "기록 수정 (메모·공개 여부·TV 유튜브 링크)",
+            description = "보낸 값만 바꾼다. 빈 문자열은 메모를, 빈 배열은 링크를 모두 지운다.")
     @PatchMapping("/{itemId}")
     public ResponseEntity<ItemResponse> update(
             @AuthenticationPrincipal Jwt jwt,

@@ -41,10 +41,14 @@ import org.springframework.web.client.RestClient;
 class YouTubeDataClientTest {
 
     private static final String VIDEO_ID = "dQw4w9WgXcQ";
+    private static final String SECOND_VIDEO_ID = "abcdefghijk";
     private static final String TEST_KEY = "synthetic-api-key-marker";
     private static final String CANONICAL_URL = "https://www.youtube.com/watch?v=" + VIDEO_ID;
     private static final String REQUEST_URL = "https://www.googleapis.com/youtube/v3/videos"
             + "?part=snippet,contentDetails&id=" + VIDEO_ID + "&key=" + TEST_KEY;
+
+    private static final String AGE_CHECK_URL = "https://www.googleapis.com/youtube/v3/videos"
+            + "?part=contentDetails&id=" + VIDEO_ID + "%2C" + SECOND_VIDEO_ID + "&key=" + TEST_KEY;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final RestClient.Builder builder = RestClient.builder();
@@ -150,6 +154,60 @@ class YouTubeDataClientTest {
 
         assertThat(client.findSnippet(VIDEO_ID)).isNull();
         assertThat(output).contains("YouTube videos.list failed: ResourceAccessException").doesNotContain(TEST_KEY);
+        server.verify();
+    }
+
+    @Test
+    void 영상_여러_개의_연령_제한을_한_번의_요청으로_확인한다() {
+        server.expect(requestTo(AGE_CHECK_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"items":[{"id":"dQw4w9WgXcQ","contentDetails":{}},
+                                  {"id":"abcdefghijk","contentDetails":{"contentRating":{}}}]}
+                        """, MediaType.APPLICATION_JSON));
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        assertThat(client.hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID))).isFalse();
+        server.verify();
+    }
+
+    @Test
+    void 여러_영상_중_하나라도_연령_제한이면_감지한다() {
+        server.expect(requestTo(AGE_CHECK_URL)).andRespond(withSuccess("""
+                {"items":[{"id":"dQw4w9WgXcQ","contentDetails":{}},
+                          {"id":"abcdefghijk","contentDetails":{"contentRating":{"ytRating":"ytAgeRestricted"}}}]}
+                """, MediaType.APPLICATION_JSON));
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        assertThat(client.hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID))).isTrue();
+        server.verify();
+    }
+
+    @Test
+    void 응답에_누락된_영상은_허용한다() {
+        server.expect(requestTo(AGE_CHECK_URL)).andRespond(withSuccess("""
+                {"items":[{"id":"dQw4w9WgXcQ","contentDetails":{}}]}
+                """, MediaType.APPLICATION_JSON));
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        assertThat(client.hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID))).isFalse();
+        server.verify();
+    }
+
+    @Test
+    void 연령_제한_조회가_실패하면_허용한다() {
+        server.expect(requestTo(AGE_CHECK_URL)).andRespond(withServerError());
+        YouTubeDataClient client = new YouTubeDataClient(TEST_KEY, registry, builder);
+
+        assertThat(client.hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID))).isFalse();
+        server.verify();
+    }
+
+    @Test
+    void 연령_제한_조회_키가_없으면_요청_없이_허용한다() {
+        YouTubeDataClient client = new YouTubeDataClient("", registry, builder);
+
+        assertThat(client.hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID))).isFalse();
         server.verify();
     }
 

@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,41 +62,49 @@ public class YouTubeDataClient {
     }
 
     // snippet과 contentDetails를 함께 조회해 메타데이터와 연령 제한 여부를 읽는다.
-    // 키가 없거나 조회에 실패하면 null을 반환해 호출부가 통과·oEmbed 대체하도록 둔다.
     public VideoSnippet findSnippet(String videoId) {
-        if (!StringUtils.hasText(apiKey)) {
+        List<Video> videos = findVideos("snippet,contentDetails", videoId);
+        if (videos.isEmpty() || videos.getFirst() == null) {
             return null;
+        }
+        Video video = videos.getFirst();
+        boolean ageRestricted = video.isAgeRestricted();
+        Snippet snippet = video.snippet();
+        if (snippet == null && !ageRestricted) {
+            return null;
+        }
+        return new VideoSnippet(
+                snippet == null ? null : snippet.title(),
+                snippet == null ? null : snippet.channelTitle(),
+                snippet == null ? null : snippet.description(),
+                snippet == null ? null : snippet.tags(),
+                ageRestricted
+        );
+    }
+
+    public boolean hasAgeRestrictedVideo(List<String> videoIds) {
+        return !videoIds.isEmpty() && findVideos("contentDetails", String.join(",", videoIds)).stream()
+                .filter(Objects::nonNull)
+                .anyMatch(Video::isAgeRestricted);
+    }
+
+    // 키가 없거나 조회에 실패하면 빈 응답으로 처리한다.
+    private List<Video> findVideos(String part, String videoIds) {
+        if (!StringUtils.hasText(apiKey)) {
+            return List.of();
         }
         try {
             VideoListResponse response = restClient.get()
                     .uri(uri -> uri.path(VIDEOS_PATH)
-                            .queryParam("part", "snippet,contentDetails")
-                            .queryParam("id", "{videoId}")
-                            .build(videoId))
+                            .queryParam("part", part)
+                            .queryParam("id", "{videoIds}")
+                            .build(videoIds))
                     .retrieve()
                     .body(VideoListResponse.class);
-            if (response == null || response.items() == null || response.items().isEmpty()) {
-                return null;
-            }
-            Video video = response.items().getFirst();
-            if (video == null) {
-                return null;
-            }
-            boolean ageRestricted = video.isAgeRestricted();
-            Snippet snippet = video.snippet();
-            if (snippet == null && !ageRestricted) {
-                return null;
-            }
-            return new VideoSnippet(
-                    snippet == null ? null : snippet.title(),
-                    snippet == null ? null : snippet.channelTitle(),
-                    snippet == null ? null : snippet.description(),
-                    snippet == null ? null : snippet.tags(),
-                    ageRestricted
-            );
+            return response == null || response.items() == null ? List.of() : response.items();
         } catch (RuntimeException e) {
             log.warn("YouTube videos.list failed: {}", e.getClass().getSimpleName());
-            return null;
+            return List.of();
         }
     }
 
