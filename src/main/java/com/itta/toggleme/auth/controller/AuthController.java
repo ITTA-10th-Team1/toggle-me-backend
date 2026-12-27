@@ -87,6 +87,26 @@ public class AuthController {
         return ResponseEntity.ok(authService.convertGuestToKakao(Long.valueOf(jwt.getSubject()), request.accessToken()));
     }
 
+    @Operation(summary = "웹에서 게스트에 카카오 계정 연결 (인가 코드, redirectUri는 코드를 받을 때 쓴 값과 같아야 함. "
+            + "이미 다른 회원이 쓰는 카카오 계정이면 409)")
+    @PostMapping("/guest/convert/kakao/code")
+    public ResponseEntity<LoginResponse> convertGuestToKakaoWithCode(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody KakaoCodeLoginRequest request
+    ) {
+        return ResponseEntity.ok(authService.convertGuestToKakaoWithCode(
+                Long.valueOf(jwt.getSubject()), request.code(), request.redirectUri()));
+    }
+
+    @Operation(summary = "게스트에 구글 계정 연결 (이미 다른 회원이 쓰는 구글 계정이면 409)")
+    @PostMapping("/guest/convert/google")
+    public ResponseEntity<LoginResponse> convertGuestToGoogle(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody GoogleLoginRequest request
+    ) {
+        return ResponseEntity.ok(authService.convertGuestToGoogle(Long.valueOf(jwt.getSubject()), request.idToken()));
+    }
+
     @Operation(summary = "자체 회원가입 (이메일 인증 후 받은 verificationToken 필요, 가입 즉시 토큰 발급)")
     @PostMapping("/signup")
     public ResponseEntity<LoginResponse> signUp(@Valid @RequestBody LocalSignUpRequest request) {
