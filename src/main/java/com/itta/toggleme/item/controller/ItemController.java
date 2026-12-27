@@ -43,8 +43,9 @@ public class ItemController {
     private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 최대 10개, 태그 0~3개)",
-            description = "TV 기록에 붙이는 유튜브 링크가 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
+    @Operation(summary = "아이템 기록 저장 (사진 필수, 태그 0~3개)",
+            description = "TV에는 유튜브 대표 링크 1개와 HTTP(S) 추가 링크 최대 10개를 선택해 붙일 수 있다. "
+                    + "추가 링크마다 메모를 넣을 수 있다. 연령 제한 유튜브 영상은 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
             @AuthenticationPrincipal Jwt jwt,
@@ -125,8 +126,10 @@ public class ItemController {
         return ResponseEntity.ok(itemRecommendationService.recommend(memberId(jwt), itemId));
     }
 
-    @Operation(summary = "기록 수정 (메모·공개 여부·TV 유튜브 링크)",
-            description = "보낸 값만 바꾼다. 빈 문자열은 메모를, 빈 배열은 링크를 모두 지운다.")
+    @Operation(summary = "기록 수정 (메모·공개 여부·TV 추가 링크)",
+            description = "생략하거나 null인 값은 유지한다. 빈 문자열은 메모를 지운다. "
+                    + "추가 링크 배열을 보내면 그 순서대로 전체를 교체하고, 빈 배열은 추가 링크를 모두 지운다. "
+                    + "대표 링크는 기록을 생성할 때 설정한다.")
     @PatchMapping("/{itemId}")
     public ResponseEntity<ItemResponse> update(
             @AuthenticationPrincipal Jwt jwt,

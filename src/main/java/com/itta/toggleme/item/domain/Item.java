@@ -16,7 +16,6 @@ import jakarta.persistence.ManyToOne;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -52,7 +51,7 @@ public class Item extends BaseTimeEntity {
     private String linkUrl;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    private List<String> linkUrls;
+    private List<ExtraLink> extraLinks;
 
     @Column(name = "link_title", length = 200)
     private String linkTitle;
@@ -115,34 +114,22 @@ public class Item extends BaseTimeEntity {
             ItemVisibility visibility
     ) {
         Item item = new Item(member, furnitureType, recordedOn, null, memo, visibility);
-        item.linkUrl = link.url();
-        item.linkTitle = title;
-        item.linkThumbnailUrl = link.thumbnailUrl();
+        item.attachYouTubeLink(link, title);
         return item;
     }
 
-    public List<String> getLinkUrls() {
-        if (linkUrls != null) {
-            return List.copyOf(linkUrls);
-        }
-        return linkUrl == null ? List.of() : List.of(linkUrl);
+    public void attachYouTubeLink(YouTubeLink link, String title) {
+        this.linkUrl = link.url();
+        this.linkTitle = title;
+        this.linkThumbnailUrl = link.thumbnailUrl();
     }
 
-    public void replaceLinks(List<YouTubeLink> links) {
-        if (links.isEmpty()) {
-            this.linkUrls = null;
-            this.linkUrl = null;
-            this.linkTitle = null;
-            this.linkThumbnailUrl = null;
-            return;
-        }
-        YouTubeLink first = links.getFirst();
-        if (!Objects.equals(linkUrl, first.url())) {
-            this.linkTitle = null;
-        }
-        this.linkUrls = links.stream().map(YouTubeLink::url).toList();
-        this.linkUrl = first.url();
-        this.linkThumbnailUrl = first.thumbnailUrl();
+    public List<ExtraLink> getExtraLinks() {
+        return extraLinks == null ? List.of() : List.copyOf(extraLinks);
+    }
+
+    public void replaceExtraLinks(List<ExtraLink> links) {
+        this.extraLinks = links.isEmpty() ? null : List.copyOf(links);
     }
 
     public void hide(ItemHiddenReason reason) {

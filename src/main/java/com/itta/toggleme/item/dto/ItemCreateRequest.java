@@ -1,6 +1,7 @@
 package com.itta.toggleme.item.dto;
 
 import com.itta.toggleme.item.domain.ItemVisibility;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -12,8 +13,8 @@ public record ItemCreateRequest(
         @Size(max = 500, message = "링크 주소가 너무 깁니다.")
         String linkUrl,
 
-        @Size(max = 10, message = "링크는 10개까지 넣을 수 있습니다.")
-        List<@Size(max = 500, message = "링크 주소가 너무 깁니다.") String> linkUrls,
+        @Size(max = 10, message = "추가 링크는 10개까지 넣을 수 있습니다.")
+        List<@Valid ExtraLinkRequest> extraLinks,
 
         @NotNull(message = "가구 종류는 필수입니다.")
         Long furnitureTypeId,
