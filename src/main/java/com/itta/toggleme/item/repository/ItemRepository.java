@@ -24,22 +24,43 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("select item from Item item where item.id = :id")
     Optional<Item> findByIdForUpdate(Long id);
 
-    @Query("select item from Item item where item.member.id = :memberId and item.furnitureType.id = :furnitureTypeId "
+    @Query("select item from Item item where item.member.id = :memberId "
+            + "and (:furnitureTypeId is null or item.furnitureType.id = :furnitureTypeId) "
             + "and item.recordedOn = :recordedOn and " + OWNER_CAN_SEE + "order by item.id")
-    List<Item> findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
+    List<Item> findOwnerItemsByDate(
             Long memberId,
             Long furnitureTypeId,
             LocalDate recordedOn
     );
 
-    @Query("select item from Item item where item.member.id = :memberId and item.furnitureType.id = :furnitureTypeId "
+    @Query("select item from Item item where item.member.id = :memberId "
+            + "and (:furnitureTypeId is null or item.furnitureType.id = :furnitureTypeId) "
             + "and item.recordedOn between :from and :to and " + OWNER_CAN_SEE + "order by item.recordedOn, item.id")
-    List<Item> findAllByMemberIdAndFurnitureTypeIdAndRecordedOnBetweenOrderByRecordedOnAscIdAsc(
+    List<Item> findOwnerItemsByDateRange(
             Long memberId,
             Long furnitureTypeId,
             LocalDate from,
             LocalDate to
     );
+
+    @Query("""
+            select type.id as furnitureTypeId, type.name as name, count(item) as itemCount
+            from Item item join item.furnitureType type
+            where item.member.id = :memberId
+              and item.recordedOn between :from and :to
+              and """ + OWNER_CAN_SEE + """
+            group by type.id, type.name, type.displayOrder
+            order by count(item) desc, type.displayOrder, type.id
+            """)
+    List<CalendarFurnitureCount> countOwnerItemsByFurniture(Long memberId, LocalDate from, LocalDate to);
+
+    interface CalendarFurnitureCount {
+        Long getFurnitureTypeId();
+
+        String getName();
+
+        long getItemCount();
+    }
 
     Optional<Item> findByIdAndMemberId(Long id, Long memberId);
 

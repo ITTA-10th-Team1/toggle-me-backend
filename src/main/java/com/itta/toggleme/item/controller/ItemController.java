@@ -2,6 +2,7 @@ package com.itta.toggleme.item.controller;
 
 import com.itta.toggleme.item.domain.ItemSort;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
+import com.itta.toggleme.item.dto.ItemCalendarSummaryResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemLinkPreviewRequest;
 import com.itta.toggleme.item.dto.ItemLinkPreviewResponse;
@@ -64,24 +65,37 @@ public class ItemController {
         return ResponseEntity.ok(itemLinkPreviewService.preview(memberId(jwt), request.url()));
     }
 
-    @Operation(summary = "가구별 하루 기록 조회 (date=YYYY-MM-DD)")
+    @Operation(summary = "내 하루 기록 조회 (date=YYYY-MM-DD)",
+            description = "furnitureTypeId를 보내면 해당 가구만, 생략하면 방에서 뺀 가구를 포함해 모든 가구의 기록을 조회합니다.")
     @GetMapping
     public ResponseEntity<List<ItemResponse>> getByDate(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam Long furnitureTypeId,
+            @RequestParam(required = false) Long furnitureTypeId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
         return ResponseEntity.ok(itemService.getByDate(memberId(jwt), furnitureTypeId, date));
     }
 
-    @Operation(summary = "가구별 월간 달력 (기록이 있는 날짜와 개수, month=YYYY-MM)")
+    @Operation(summary = "내 월간 달력 (month=YYYY-MM)",
+            description = "기록이 있는 날짜의 개수와 첫 사진을 반환합니다. "
+                    + "furnitureTypeId를 보내면 해당 가구만, 생략하면 방에서 뺀 가구를 포함해 모든 가구를 조회합니다.")
     @GetMapping("/calendar")
     public ResponseEntity<List<ItemCalendarDayResponse>> getCalendar(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam Long furnitureTypeId,
+            @RequestParam(required = false) Long furnitureTypeId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month
     ) {
         return ResponseEntity.ok(itemService.getCalendar(memberId(jwt), furnitureTypeId, month));
+    }
+
+    @Operation(summary = "내 월간 기록 요약 (month=YYYY-MM)",
+            description = "모든 가구의 기록 수, 가장 많이 기록한 가구, 가장 많이 사용한 태그 최대 3개를 반환합니다.")
+    @GetMapping("/calendar/summary")
+    public ResponseEntity<ItemCalendarSummaryResponse> getCalendarSummary(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month
+    ) {
+        return ResponseEntity.ok(itemService.getCalendarSummary(memberId(jwt), month));
     }
 
     @Operation(summary = "내 기록 전체 조회 (모든 가구·모든 날짜, 20개씩. sort=LATEST|OLDEST, 다음 쪽은 마지막 id를 cursor로)")
