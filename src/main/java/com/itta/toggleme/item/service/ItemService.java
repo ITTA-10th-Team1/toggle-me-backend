@@ -5,13 +5,15 @@ import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.image.service.ImageCleanupService;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.item.client.YouTubeDataClient;
-import com.itta.toggleme.item.client.YouTubeDataClient.VideoSnippet;
+import com.itta.toggleme.item.domain.ExtraLink;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemSort;
 import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.domain.YouTubeLink;
+import com.itta.toggleme.item.dto.ExtraLinkRequest;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
+import com.itta.toggleme.item.dto.ItemCalendarSummaryResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemResponse;
 import com.itta.toggleme.item.dto.ItemUpdateRequest;
@@ -19,12 +21,14 @@ import com.itta.toggleme.item.exception.ItemDailyLimitExceededException;
 import com.itta.toggleme.item.exception.ItemFurnitureNotSelectedException;
 import com.itta.toggleme.item.exception.ItemImageInvalidException;
 import com.itta.toggleme.item.exception.ItemLinkAgeRestrictedException;
+import com.itta.toggleme.item.exception.ItemLinkInvalidException;
 import com.itta.toggleme.item.exception.ItemLinkNotAllowedException;
 import com.itta.toggleme.item.exception.ItemMediaInvalidException;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
 import com.itta.toggleme.item.exception.ItemTagInvalidException;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
+import com.itta.toggleme.item.repository.TasteTagCount;
 import com.itta.toggleme.item.service.handler.ItemRecordHandler;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
@@ -45,7 +49,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -74,6 +80,7 @@ public class ItemService {
     private final ConsentService consentService;
     private final YouTubeDataClient youTubeDataClient;
     private final TransactionTemplate writeTransaction;
+    private final TransactionTemplate readTransaction;
     private final TransactionTemplate outsideTransaction;
     private final DisallowedWordFilter disallowedWordFilter;
     private final Map<String, ItemRecordHandler> handlers;
@@ -104,6 +111,8 @@ public class ItemService {
         this.consentService = consentService;
         this.youTubeDataClient = youTubeDataClient;
         this.writeTransaction = new TransactionTemplate(transactionManager);
+        this.readTransaction = new TransactionTemplate(transactionManager);
+        this.readTransaction.setReadOnly(true);
         this.outsideTransaction = new TransactionTemplate(transactionManager);
         this.outsideTransaction.setPropagationBehavior(TransactionTemplate.PROPAGATION_NOT_SUPPORTED);
         this.disallowedWordFilter = disallowedWordFilter;
@@ -141,6 +150,7 @@ public class ItemService {
     public ItemResponse create(Long memberId, ItemCreateRequest request) {
         String imageKey = request.imageKey();
         String linkUrl = StringUtils.hasText(request.linkUrl()) ? request.linkUrl() : null;
+        List<ExtraLinkRequest> extraLinkRequests = request.extraLinks() == null ? List.of() : request.extraLinks();
         if (imageKey == null || imageKey.isBlank()) {
             throw new ItemMediaInvalidException();
         }
@@ -151,20 +161,19 @@ public class ItemService {
         }
         // 동의하지 않은 회원의 요청으로 외부를 호출하지 않게 먼저 본다. 저장 직전 잠금 뒤에 한 번 더 확인한다
         consentService.requireRequired(memberId);
-        requireRecordableFurniture(memberId, request.furnitureTypeId(), linkUrl != null, LocalDate.now(SERVICE_ZONE));
+        requireRecordableFurniture(memberId, request.furnitureTypeId(), linkUrl != null || !extraLinkRequests.isEmpty(),
+                LocalDate.now(SERVICE_ZONE));
         requireUnusedImage(imageKey);
         YouTubeLink link = linkUrl == null ? null : YouTubeLink.parse(linkUrl);
+        List<ExtraLink> extraLinks = parseExtraLinks(extraLinkRequests);
 
         // 외부 응답을 기다리는 동안 DB 트랜잭션과 회원 행 잠금을 잡지 않는다.
         RecordMedia media = outsideTransaction.execute(status -> {
             if (!imageService.isUploadedBy(memberId, imageKey)) {
                 throw new ItemImageInvalidException();
             }
-            if (link != null) {
-                requireAllowedLink(link);
-            }
-            String imageUrl = imageService.createViewUrl(imageKey);
-            return new RecordMedia(link, imageUrl);
+            requireAllowedLinks(videoIds(link == null ? null : link.url(), extraLinks));
+            return new RecordMedia(link, extraLinks, imageService.createViewUrl(imageKey));
         });
         Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
         return ItemResponse.from(item, media.imageUrl(), tagNames);
@@ -176,7 +185,7 @@ public class ItemService {
         consentService.requireRequired(memberId);
         LocalDate recordedOn = LocalDate.now(SERVICE_ZONE);
         FurnitureType furnitureType = requireRecordableFurniture(
-                memberId, request.furnitureTypeId(), media.link() != null, recordedOn);
+                memberId, request.furnitureTypeId(), media.link() != null || !media.extraLinks().isEmpty(), recordedOn);
         ItemRecordHandler handler = handlers.get(furnitureType.getCode());
         if (handler != null) {
             handler.validate(memberId, furnitureType, request);
@@ -194,6 +203,7 @@ public class ItemService {
         if (media.link() != null) {
             item.attachYouTubeLink(media.link(), null);
         }
+        item.replaceExtraLinks(media.extraLinks());
         item = itemRepository.save(item);
         for (int position = 0; position < tagNames.size(); position++) {
             itemTagRepository.save(ItemTag.of(item, tagNames.get(position), position));
@@ -206,9 +216,7 @@ public class ItemService {
     ) {
         FurnitureType furnitureType = furnitureTypeRepository.findById(furnitureTypeId)
                 .orElseThrow(FurnitureTypeNotFoundException::new);
-        if (hasLink && !FurnitureType.TV_CODE.equals(furnitureType.getCode())) {
-            throw new ItemLinkNotAllowedException();
-        }
+        requireLinkAllowedForFurniture(hasLink, furnitureType);
         requireFurnitureSelected(memberId, furnitureType);
         requireWithinDailyLimit(memberId, furnitureType, recordedOn);
         return furnitureType;
@@ -220,31 +228,54 @@ public class ItemService {
         }
     }
 
+    private void requireLinkAllowedForFurniture(boolean hasLinks, FurnitureType furnitureType) {
+        if (hasLinks && !FurnitureType.TV_CODE.equals(furnitureType.getCode())) {
+            throw new ItemLinkNotAllowedException();
+        }
+    }
+
+    private List<ExtraLink> parseExtraLinks(List<ExtraLinkRequest> requests) {
+        List<ExtraLink> links = new ArrayList<>(requests.size());
+        for (ExtraLinkRequest request : requests) {
+            if (request == null) {
+                throw new ItemLinkInvalidException();
+            }
+            ExtraLink link = new ExtraLink(YouTubeLink.parse(request.url()).url(), request.memo());
+            disallowedWordFilter.validate(link.memo());
+            links.add(link);
+        }
+        return links;
+    }
+
+    private List<String> videoIds(String linkUrl, List<ExtraLink> extraLinks) {
+        return Stream.concat(Stream.ofNullable(linkUrl), extraLinks.stream().map(ExtraLink::url))
+                .map(url -> YouTubeLink.parse(url).videoId())
+                .distinct()
+                .toList();
+    }
+
     // Data API로 연령 제한 여부를 확인한다. YouTube API 정책(III.E.4)상 영상 제목은 DB에 저장하지 않는다.
     // Data API를 쓸 수 없으면 판단할 수 없으므로 통과시킨다.
-    private void requireAllowedLink(YouTubeLink link) {
-        VideoSnippet snippet = youTubeDataClient.findSnippet(link.videoId());
-        if (snippet != null && snippet.ageRestricted()) {
+    private void requireAllowedLinks(List<String> videoIds) {
+        if (!videoIds.isEmpty() && youTubeDataClient.hasAgeRestrictedVideo(videoIds)) {
             throw new ItemLinkAgeRestrictedException();
         }
     }
 
-    private record RecordMedia(YouTubeLink link, String imageUrl) {
+    private record RecordMedia(YouTubeLink link, List<ExtraLink> extraLinks, String imageUrl) {
     }
 
     // 그날 기록한 아이템. 가구가 방에 켜져 있는지는 보지 않는다(방에서 뺀 뒤에도 기록은 볼 수 있다)
     public List<ItemResponse> getByDate(Long memberId, Long furnitureTypeId, LocalDate date) {
         requireFurnitureType(furnitureTypeId);
-        List<Item> items = itemRepository.findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
-                memberId, furnitureTypeId, date);
+        List<Item> items = itemRepository.findOwnerItemsByDate(memberId, furnitureTypeId, date);
         return toResponses(items);
     }
 
     public List<ItemCalendarDayResponse> getCalendar(Long memberId, Long furnitureTypeId, YearMonth month) {
         requireFurnitureType(furnitureTypeId);
-        List<Item> items = itemRepository
-                .findAllByMemberIdAndFurnitureTypeIdAndRecordedOnBetweenOrderByRecordedOnAscIdAsc(
-                        memberId, furnitureTypeId, month.atDay(1), month.atEndOfMonth());
+        List<Item> items = itemRepository.findOwnerItemsByDateRange(
+                memberId, furnitureTypeId, month.atDay(1), month.atEndOfMonth());
         Map<LocalDate, List<Item>> itemsByDate = new LinkedHashMap<>();
         for (Item item : items) {
             itemsByDate.computeIfAbsent(item.getRecordedOn(), date -> new ArrayList<>()).add(item);
@@ -256,6 +287,24 @@ public class ItemService {
                         resolveImageUrl(entry.getValue().getFirst())
                 ))
                 .toList();
+    }
+
+    public ItemCalendarSummaryResponse getCalendarSummary(Long memberId, YearMonth month) {
+        LocalDate from = month.atDay(1);
+        LocalDate to = month.atEndOfMonth();
+        List<ItemRepository.CalendarFurnitureCount> furnitureCounts =
+                itemRepository.countOwnerItemsByFurniture(memberId, from, to);
+        if (furnitureCounts.isEmpty()) {
+            return new ItemCalendarSummaryResponse(0, null, List.of());
+        }
+
+        long itemCount = furnitureCounts.stream().mapToLong(ItemRepository.CalendarFurnitureCount::getItemCount).sum();
+        ItemRepository.CalendarFurnitureCount first = furnitureCounts.getFirst();
+        ItemCalendarSummaryResponse.TopFurniture topFurniture =
+                new ItemCalendarSummaryResponse.TopFurniture(first.getFurnitureTypeId(), first.getName());
+        List<String> topTags = itemTagRepository.findTasteTagCounts(memberId, null, from, to, Pageable.ofSize(3))
+                .stream().map(TasteTagCount::name).toList();
+        return new ItemCalendarSummaryResponse(itemCount, topFurniture, topTags);
     }
 
     public ItemResponse getDetail(Long memberId, Long itemId) {
@@ -282,13 +331,44 @@ public class ItemService {
         return new ItemRecommendationSource(item.getFurnitureType().getCode(), tags, item.getImageKey() == null);
     }
 
-    // 메모·공개 여부만 바꾼다. 등록일·사진·카테고리·태그는 바꾸지 않는다
-    @Transactional
+    // 등록일·사진·카테고리·태그는 바꾸지 않는다
+    @Transactional(propagation = Propagation.SUPPORTS)
     public ItemResponse update(Long memberId, Long itemId, ItemUpdateRequest request) {
+        if (request.extraLinks() == null) {
+            return writeTransaction.execute(status -> updateLocked(memberId, itemId, request, null));
+        }
+
+        // 조회를 마치고 연령 제한을 확인한 뒤에 행을 잠근다.
+        return outsideTransaction.execute(status -> {
+            Item current = readTransaction.execute(readStatus -> {
+                Item item = findMyItem(memberId, itemId);
+                disallowedWordFilter.validate(request.memo());
+                requireLinkAllowedForFurniture(!request.extraLinks().isEmpty(), item.getFurnitureType());
+                return item;
+            });
+
+            List<ExtraLink> links = parseExtraLinks(request.extraLinks());
+            List<String> requestedIds = videoIds(null, links);
+            if (!requestedIds.isEmpty()) {
+                List<String> existingIds = videoIds(current.getLinkUrl(), current.getExtraLinks());
+                List<String> newIds = requestedIds.stream()
+                        .filter(id -> !existingIds.contains(id))
+                        .toList();
+                requireAllowedLinks(newIds);
+            }
+            return writeTransaction.execute(writeStatus -> updateLocked(memberId, itemId, request, links));
+        });
+    }
+
+    private ItemResponse updateLocked(Long memberId, Long itemId, ItemUpdateRequest request, List<ExtraLink> links) {
         Item item = itemRepository.findByIdForUpdate(itemId)
                 .filter(found -> found.getMember().getId().equals(memberId) && !found.isQuarantined())
                 .orElseThrow(ItemNotFoundException::new);
-        disallowedWordFilter.validate(request.memo());
+        if (links == null) {
+            disallowedWordFilter.validate(request.memo());
+        } else {
+            item.replaceExtraLinks(links);
+        }
         item.update(request.memo(), request.visibility());
         return toResponses(List.of(item)).getFirst();
     }
@@ -343,7 +423,7 @@ public class ItemService {
     }
 
     private void requireFurnitureType(Long furnitureTypeId) {
-        if (!furnitureTypeRepository.existsById(furnitureTypeId)) {
+        if (furnitureTypeId != null && !furnitureTypeRepository.existsById(furnitureTypeId)) {
             throw new FurnitureTypeNotFoundException();
         }
     }

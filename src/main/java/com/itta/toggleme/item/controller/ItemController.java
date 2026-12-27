@@ -2,6 +2,7 @@ package com.itta.toggleme.item.controller;
 
 import com.itta.toggleme.item.domain.ItemSort;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
+import com.itta.toggleme.item.dto.ItemCalendarSummaryResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemLinkPreviewRequest;
 import com.itta.toggleme.item.dto.ItemLinkPreviewResponse;
@@ -43,8 +44,9 @@ public class ItemController {
     private final ItemLinkPreviewService itemLinkPreviewService;
     private final ItemRecommendationService itemRecommendationService;
 
-    @Operation(summary = "아이템 기록 저장 (사진 필수, TV는 유튜브 링크 선택, 태그 0~3개)",
-            description = "TV 기록에 붙이는 유튜브 링크가 연령 제한 영상이면 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
+    @Operation(summary = "아이템 기록 저장 (사진 필수, 태그 0~3개)",
+            description = "TV에는 유튜브 영상으로 대표 링크 1개와 추가 링크 최대 10개를 선택해 붙일 수 있다. "
+                    + "추가 링크마다 메모를 넣을 수 있다. 연령 제한 유튜브 영상은 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
             @AuthenticationPrincipal Jwt jwt,
@@ -64,24 +66,37 @@ public class ItemController {
         return ResponseEntity.ok(itemLinkPreviewService.preview(memberId(jwt), request.url()));
     }
 
-    @Operation(summary = "가구별 하루 기록 조회 (date=YYYY-MM-DD)")
+    @Operation(summary = "내 하루 기록 조회 (date=YYYY-MM-DD)",
+            description = "furnitureTypeId를 보내면 해당 가구만, 생략하면 방에서 뺀 가구를 포함해 모든 가구의 기록을 조회합니다.")
     @GetMapping
     public ResponseEntity<List<ItemResponse>> getByDate(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam Long furnitureTypeId,
+            @RequestParam(required = false) Long furnitureTypeId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
         return ResponseEntity.ok(itemService.getByDate(memberId(jwt), furnitureTypeId, date));
     }
 
-    @Operation(summary = "가구별 월간 달력 (기록이 있는 날짜와 개수, month=YYYY-MM)")
+    @Operation(summary = "내 월간 달력 (month=YYYY-MM)",
+            description = "기록이 있는 날짜의 개수와 첫 사진을 반환합니다. "
+                    + "furnitureTypeId를 보내면 해당 가구만, 생략하면 방에서 뺀 가구를 포함해 모든 가구를 조회합니다.")
     @GetMapping("/calendar")
     public ResponseEntity<List<ItemCalendarDayResponse>> getCalendar(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam Long furnitureTypeId,
+            @RequestParam(required = false) Long furnitureTypeId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month
     ) {
         return ResponseEntity.ok(itemService.getCalendar(memberId(jwt), furnitureTypeId, month));
+    }
+
+    @Operation(summary = "내 월간 기록 요약 (month=YYYY-MM)",
+            description = "모든 가구의 기록 수, 가장 많이 기록한 가구, 가장 많이 사용한 태그 최대 3개를 반환합니다.")
+    @GetMapping("/calendar/summary")
+    public ResponseEntity<ItemCalendarSummaryResponse> getCalendarSummary(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month
+    ) {
+        return ResponseEntity.ok(itemService.getCalendarSummary(memberId(jwt), month));
     }
 
     @Operation(summary = "내 기록 전체 조회 (모든 가구·모든 날짜, 20개씩. sort=LATEST|OLDEST, 다음 쪽은 마지막 id를 cursor로)")
@@ -125,7 +140,11 @@ public class ItemController {
         return ResponseEntity.ok(itemRecommendationService.recommend(memberId(jwt), itemId));
     }
 
-    @Operation(summary = "기록 수정 (메모·공개 여부만. 보낸 값만 바꿈, 메모는 빈 문자열이면 삭제)")
+    @Operation(summary = "기록 수정 (메모·공개 여부·TV 추가 링크)",
+            description = "추가 링크에는 유튜브 영상만 넣을 수 있다. 생략하거나 null인 값은 유지한다. "
+                    + "빈 문자열은 메모를 지운다. "
+                    + "추가 링크 배열을 보내면 그 순서대로 전체를 교체하고, 빈 배열은 추가 링크를 모두 지운다. "
+                    + "대표 링크는 기록을 생성할 때 설정한다.")
     @PatchMapping("/{itemId}")
     public ResponseEntity<ItemResponse> update(
             @AuthenticationPrincipal Jwt jwt,

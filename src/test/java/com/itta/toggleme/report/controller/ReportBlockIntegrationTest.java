@@ -2,6 +2,8 @@ package com.itta.toggleme.report.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -21,6 +23,7 @@ import com.itta.toggleme.auth.service.TokenService;
 import com.itta.toggleme.follow.repository.FollowRepository;
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.image.service.ImageService;
+import com.itta.toggleme.item.domain.ExtraLink;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.domain.YouTubeLink;
@@ -268,12 +271,16 @@ class ReportBlockIntegrationTest {
     }
 
     @Test
-    void 관리자_신고_목록은_사진과_링크_각각의_이미지를_보여준다() throws Exception {
+    void 관리자_신고_목록은_사진과_링크_각각의_이미지와_저장된_링크를_보여준다() throws Exception {
         long photoId = createItem("PUBLIC");
         YouTubeLink link = YouTubeLink.parse("https://youtu.be/dQw4w9WgXcQ");
         var tv = furnitureTypes.findByCode("tv").orElseThrow();
-        long linkId = items.save(Item.recordLink(owner, tv, LocalDate.now(SERVICE_ZONE),
-                link, "영상 제목", null, ItemVisibility.PUBLIC)).getId();
+        Item item = Item.recordLink(owner, tv, LocalDate.now(SERVICE_ZONE), link, "영상 제목", null,
+                ItemVisibility.PUBLIC);
+        String firstExtraUrl = "https://www.youtube.com/watch?v=abcdefghijk";
+        String secondExtraUrl = "https://www.youtube.com/shorts/lmnopqrstuv";
+        item.replaceExtraLinks(List.of(new ExtraLink(firstExtraUrl, "다시 보기"), new ExtraLink(secondExtraUrl, null)));
+        long linkId = items.save(item).getId();
         reportItem(viewer, photoId, "SPAM").andExpect(status().isNoContent());
         reportItem(viewer, linkId, "SPAM").andExpect(status().isNoContent());
 
@@ -282,7 +289,13 @@ class ReportBlockIntegrationTest {
                 .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.imageUrl", photoId)
                         .value(contains("https://view.example/photo.jpg")))
                 .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.imageUrl", linkId)
-                        .value(contains(link.thumbnailUrl())));
+                        .value(contains(link.thumbnailUrl())))
+                .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.linkUrl", linkId)
+                        .value(contains(link.url())))
+                .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.extraLinks[*].url", linkId)
+                        .value(contains(firstExtraUrl, secondExtraUrl)))
+                .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.extraLinks[*].memo", linkId)
+                        .value(contains("다시 보기", null)));
     }
 
     @Test
@@ -569,6 +582,8 @@ class ReportBlockIntegrationTest {
         String reportPath = ADMIN_REPORTS + "/" + reportId;
         admin(get(ADMIN_REPORTS)).andExpect(jsonPath("$.content[0].target.deleted").value(true))
                 .andExpect(jsonPath("$.content[0].target.restricted").value(false))
+                .andExpect(jsonPath("$.content[0].target.linkUrl").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].target.extraLinks").isEmpty())
                 .andExpect(jsonPath("$.content[0].target.nickname").value("삭제됨"));
         admin(post(reportPath + "/dismiss")).andExpect(status().isNoContent());
         assertThat(reportStatus(reportId)).isEqualTo("DISMISSED");
@@ -606,7 +621,11 @@ class ReportBlockIntegrationTest {
         admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", memberReportId)
-                        .value(contains(true)));
+                        .value(contains(true)))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.linkUrl", memberReportId)
+                        .value(contains((String) null)))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.extraLinks", memberReportId)
+                        .value(contains(equalTo(List.of()))));
 
         admin(post(ADMIN + "/members/" + owner.getId() + "/unsuspend")).andExpect(status().isNoContent());
         admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))

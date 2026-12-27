@@ -38,13 +38,13 @@ public interface ItemTagRepository extends JpaRepository<ItemTag, Long> {
             @Param("ownerView") boolean ownerView
     );
 
-    // 취향 카드: 기간 안의 공개 기록에 붙은 태그를 가구 구분 없이 합쳐 센다. 많이 나온 순, 동점이면 이름 순
+    // 기간 안의 기록에 붙은 태그를 많이 나온 순, 동점이면 이름 순으로 조회한다
     // 한 기록의 태그 이름은 서로 달라서(저장할 때 중복 제거) 태그 행 수가 곧 기록 수다
     @Query("""
             select new com.itta.toggleme.item.repository.TasteTagCount(tag.name, count(tag))
             from ItemTag tag join tag.item item
             where item.member.id = :memberId
-              and item.visibility = :visibility
+              and (:visibility is null or item.visibility = :visibility)
               and item.recordedOn between :from and :to
               and """ + ItemRepository.OWNER_CAN_SEE + """
             group by tag.name

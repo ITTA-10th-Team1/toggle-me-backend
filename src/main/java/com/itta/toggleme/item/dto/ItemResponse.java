@@ -12,6 +12,7 @@ public record ItemResponse(
         LocalDate recordedOn,
         String imageUrl,
         String linkUrl,
+        List<ExtraLinkResponse> extraLinks,
         String linkTitle,
         String memo,
         ItemVisibility visibility,
@@ -29,6 +30,7 @@ public record ItemResponse(
                 item.getRecordedOn(),
                 imageUrl,
                 item.getLinkUrl(),
+                item.getExtraLinks().stream().map(ExtraLinkResponse::from).toList(),
                 item.getLinkTitle(),
                 item.getMemo(),
                 item.getVisibility(),
@@ -39,7 +41,7 @@ public record ItemResponse(
     }
 
     public ItemResponse withAnalysisId(Long analysisId) {
-        return new ItemResponse(id, furnitureTypeId, recordedOn, imageUrl, linkUrl, linkTitle, memo, visibility,
-                tags, createdAt, analysisId);
+        return new ItemResponse(id, furnitureTypeId, recordedOn, imageUrl, linkUrl, extraLinks,
+                linkTitle, memo, visibility, tags, createdAt, analysisId);
     }
 }

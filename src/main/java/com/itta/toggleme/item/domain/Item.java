@@ -15,10 +15,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Entity
@@ -46,6 +49,9 @@ public class Item extends BaseTimeEntity {
 
     @Column(name = "link_url", length = 500)
     private String linkUrl;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<ExtraLink> extraLinks;
 
     @Column(name = "link_title", length = 200)
     private String linkTitle;
@@ -116,6 +122,14 @@ public class Item extends BaseTimeEntity {
         this.linkUrl = link.url();
         this.linkTitle = title;
         this.linkThumbnailUrl = link.thumbnailUrl();
+    }
+
+    public List<ExtraLink> getExtraLinks() {
+        return extraLinks == null ? List.of() : List.copyOf(extraLinks);
+    }
+
+    public void replaceExtraLinks(List<ExtraLink> links) {
+        this.extraLinks = links.isEmpty() ? null : List.copyOf(links);
     }
 
     public void hide(ItemHiddenReason reason) {

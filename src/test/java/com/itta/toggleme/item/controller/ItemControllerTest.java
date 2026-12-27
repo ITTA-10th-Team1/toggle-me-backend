@@ -1,6 +1,7 @@
 package com.itta.toggleme.item.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +19,7 @@ import com.itta.toggleme.image.domain.ImageAnalysisResult;
 import com.itta.toggleme.image.repository.ImageAnalysisRepository;
 import com.itta.toggleme.item.client.NaverImageClient;
 import com.itta.toggleme.item.domain.Item;
+import com.itta.toggleme.item.domain.ItemHiddenReason;
 import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.repository.ItemRepository;
@@ -33,6 +35,7 @@ import com.itta.toggleme.room.domain.CatalogStatus;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
+import com.itta.toggleme.room.domain.RoomFurniture;
 import com.itta.toggleme.room.domain.RoomStyle;
 import com.itta.toggleme.room.domain.RoomStyleType;
 import com.itta.toggleme.room.domain.RoomVisibility;
@@ -169,7 +172,7 @@ class ItemControllerTest {
 
         entityManager.flush();
         entityManager.clear();
-        assertThat(itemRepository.findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
+        assertThat(itemRepository.findOwnerItemsByDate(
                 member.getId(), placedTypeIds.get(1), TODAY))
                 .singleElement().extracting(Item::getVisibility).isEqualTo(ItemVisibility.PUBLIC);
     }
@@ -361,6 +364,7 @@ class ItemControllerTest {
         saveItem(me, yesterday);
         saveItem(me, TODAY);
         saveItem(other, yesterday);
+        saveItem(me, placedTypeIds.get(1), yesterday, ItemVisibility.PUBLIC);
         itemTagRepository.save(ItemTag.of(first, "a", 0));
         itemTagRepository.save(ItemTag.of(first, "b", 1));
 
@@ -422,6 +426,12 @@ class ItemControllerTest {
                         .param("date", TODAY.toString()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("FURNITURE_TYPE_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/items/calendar")
+                        .header("Authorization", bearer(member))
+                        .param("furnitureTypeId", Long.toString(Long.MAX_VALUE))
+                        .param("month", YearMonth.from(TODAY).toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FURNITURE_TYPE_NOT_FOUND"));
     }
 
     @Test
@@ -430,6 +440,7 @@ class ItemControllerTest {
         LocalDate day = TODAY.withDayOfMonth(1);
         Item first = saveItem(member, day);
         saveItem(member, day);
+        saveItem(member, placedTypeIds.get(1), day, ItemVisibility.PUBLIC);
 
         mockMvc.perform(get("/api/v1/items/calendar")
                         .header("Authorization", bearer(member))
@@ -440,6 +451,229 @@ class ItemControllerTest {
                 .andExpect(jsonPath("$[0].date").value(day.toString()))
                 .andExpect(jsonPath("$[0].count").value(2))
                 .andExpect(jsonPath("$[0].thumbnailUrl").value("https://view/" + first.getImageKey()));
+    }
+
+    @Test
+    void 가구를_지정하지_않으면_방에서_뺀_가구의_기록도_등록순으로_조회한다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        LocalDate date = LocalDate.of(2024, 2, 15);
+        Long deskTypeId = placedTypeIds.get(1);
+        Item first = saveItem(member, deskTypeId, date, ItemVisibility.PUBLIC);
+        Item second = saveItem(member, date);
+        Item third = saveItem(member, deskTypeId, date, ItemVisibility.PUBLIC);
+
+        RoomFurniture desk = entityManager.createQuery("""
+                        select furniture from RoomFurniture furniture
+                        where furniture.floor.room.owner.id = :memberId
+                          and furniture.variant.furnitureType.id = :furnitureTypeId
+                        """, RoomFurniture.class)
+                .setParameter("memberId", member.getId())
+                .setParameter("furnitureTypeId", deskTypeId)
+                .getSingleResult();
+        desk.customize(desk.getVariant(), true);
+
+        mockMvc.perform(get("/api/v1/items").header("Authorization", bearer(member)).param("date", "2024-02-15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(first.getId()))
+                .andExpect(jsonPath("$[1].id").value(second.getId()))
+                .andExpect(jsonPath("$[2].id").value(third.getId()));
+        calendar(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].date").value("2024-02-15"))
+                .andExpect(jsonPath("$[0].count").value(3))
+                .andExpect(jsonPath("$[0].thumbnailUrl").value("https://view/" + first.getImageKey()));
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(3))
+                .andExpect(jsonPath("$.topFurniture.furnitureTypeId").value(deskTypeId));
+    }
+
+    @Test
+    void 비공개와_일반_숨김은_본인에게_보이고_안전_격리와_남의_기록은_빠진다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        Member other = saveMemberWithRoom(true);
+        LocalDate date = LocalDate.of(2024, 2, 15);
+        Long quarantinedTypeId = placedTypeIds.get(1);
+        Item childSafety = saveItem(member, quarantinedTypeId, date, ItemVisibility.PUBLIC);
+        childSafety.hide(ItemHiddenReason.CHILD_SAFETY);
+        Item adminChildSafety = saveItem(member, quarantinedTypeId, date, ItemVisibility.PUBLIC);
+        adminChildSafety.hide(ItemHiddenReason.ADMIN_CHILD_SAFETY);
+        Item otherItem = saveItem(other, quarantinedTypeId, date, ItemVisibility.PUBLIC);
+        Item privateItem = saveItem(member, fridgeTypeId, date, ItemVisibility.PRIVATE);
+        Item hiddenItem = saveItem(member, date);
+        hiddenItem.hide(ItemHiddenReason.ADMIN);
+        Item publicItem = saveItem(member, placedTypeIds.get(2), date, ItemVisibility.PUBLIC);
+        itemTagRepository.save(ItemTag.of(childSafety, "격리", 0));
+        itemTagRepository.save(ItemTag.of(adminChildSafety, "격리", 0));
+        itemTagRepository.save(ItemTag.of(otherItem, "다른회원", 0));
+        itemTagRepository.save(ItemTag.of(privateItem, "비공개", 0));
+        itemTagRepository.save(ItemTag.of(hiddenItem, "숨김", 0));
+        itemTagRepository.save(ItemTag.of(publicItem, "공개", 0));
+
+        mockMvc.perform(get("/api/v1/items").header("Authorization", bearer(member)).param("date", "2024-02-15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(privateItem.getId()))
+                .andExpect(jsonPath("$[1].id").value(hiddenItem.getId()))
+                .andExpect(jsonPath("$[2].id").value(publicItem.getId()));
+        calendar(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].count").value(3))
+                .andExpect(jsonPath("$[0].thumbnailUrl").value("https://view/" + privateItem.getImageKey()));
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(3))
+                .andExpect(jsonPath("$.topFurniture.furnitureTypeId").value(fridgeTypeId))
+                .andExpect(jsonPath("$.topTags", contains("공개", "비공개", "숨김")));
+    }
+
+    @Test
+    void 월간_달력과_요약은_기록일로_그달의_첫날과_말일을_포함한다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        Item last = saveItem(member, LocalDate.of(2024, 2, 29));
+        Item previous = saveItem(member, LocalDate.of(2024, 1, 31));
+        Item next = saveItem(member, LocalDate.of(2024, 3, 1));
+        Item first = saveItem(member, LocalDate.of(2024, 2, 1));
+        itemTagRepository.save(ItemTag.of(previous, "전월", 0));
+        itemTagRepository.save(ItemTag.of(next, "다음달", 0));
+        itemTagRepository.save(ItemTag.of(first, "첫날", 0));
+        itemTagRepository.save(ItemTag.of(last, "말일", 0));
+
+        calendar(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].date").value("2024-02-01"))
+                .andExpect(jsonPath("$[0].count").value(1))
+                .andExpect(jsonPath("$[1].date").value("2024-02-29"))
+                .andExpect(jsonPath("$[1].count").value(1));
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(2))
+                .andExpect(jsonPath("$.topTags", contains("말일", "첫날")));
+    }
+
+    @Test
+    void 월간_요약은_가구_동점을_표시_순으로_풀고_태그를_빈도와_이름순으로_세_개까지_준다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        LocalDate date = LocalDate.of(2024, 2, 15);
+        Long tvTypeId = furnitureTypeRepository.save(FurnitureType.create("summary-tv", "TV", 10)).getId();
+        Long deskTypeId = furnitureTypeRepository.save(FurnitureType.create("summary-desk", "책상", 1)).getId();
+        Item first = saveItem(member, tvTypeId, date, ItemVisibility.PUBLIC);
+        Item second = saveItem(member, tvTypeId, date, ItemVisibility.PUBLIC);
+        saveItem(member, deskTypeId, date, ItemVisibility.PUBLIC);
+        saveItem(member, deskTypeId, date, ItemVisibility.PUBLIC);
+        itemTagRepository.save(ItemTag.of(first, "재즈", 0));
+        itemTagRepository.save(ItemTag.of(first, "카페", 1));
+        itemTagRepository.save(ItemTag.of(first, "빈티지", 2));
+        itemTagRepository.save(ItemTag.of(second, "재즈", 0));
+        itemTagRepository.save(ItemTag.of(second, "라떼", 1));
+
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(4))
+                .andExpect(jsonPath("$.topFurniture.furnitureTypeId").value(deskTypeId))
+                .andExpect(jsonPath("$.topFurniture.name").value("책상"))
+                .andExpect(jsonPath("$.topTags", contains("재즈", "라떼", "빈티지")));
+    }
+
+    @Test
+    void 월간_요약은_기록이_많은_가구를_고르고_같은_태그를_모든_가구에서_합쳐_센다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        LocalDate date = LocalDate.of(2024, 2, 15);
+        Long tvTypeId = furnitureTypeRepository.save(FurnitureType.create("summary-tv", "TV", 10)).getId();
+        Long deskTypeId = furnitureTypeRepository.save(FurnitureType.create("summary-desk", "책상", 1)).getId();
+        List<Item> tvItems = List.of(
+                saveItem(member, tvTypeId, date, ItemVisibility.PUBLIC),
+                saveItem(member, tvTypeId, date, ItemVisibility.PUBLIC),
+                saveItem(member, tvTypeId, date, ItemVisibility.PUBLIC));
+        List<Item> deskItems = List.of(
+                saveItem(member, deskTypeId, date, ItemVisibility.PUBLIC),
+                saveItem(member, deskTypeId, date, ItemVisibility.PUBLIC));
+        // TV만 세면 카페(3)가 재즈(2)보다 많고, 책상까지 합치면 재즈(4)가 더 많다
+        tvItems.forEach(item -> itemTagRepository.save(ItemTag.of(item, "카페", 0)));
+        tvItems.subList(0, 2).forEach(item -> itemTagRepository.save(ItemTag.of(item, "재즈", 1)));
+        deskItems.forEach(item -> itemTagRepository.save(ItemTag.of(item, "재즈", 0)));
+
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(5))
+                .andExpect(jsonPath("$.topFurniture.furnitureTypeId").value(tvTypeId))
+                .andExpect(jsonPath("$.topTags", contains("재즈", "카페")));
+    }
+
+    @Test
+    void 월간_요약에서_표시_순서까지_같으면_ID가_작은_가구를_고른다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        Long firstTypeId = furnitureTypeRepository.save(
+                FurnitureType.create("summary-first", "첫 가구", 1)).getId();
+        Long secondTypeId = furnitureTypeRepository.save(
+                FurnitureType.create("summary-second", "둘째 가구", 1)).getId();
+        LocalDate date = LocalDate.of(2024, 2, 15);
+        saveItem(member, secondTypeId, date, ItemVisibility.PUBLIC);
+        saveItem(member, firstTypeId, date, ItemVisibility.PUBLIC);
+        entityManager.createQuery("update FurnitureType set status = :status where id = :id")
+                .setParameter("status", CatalogStatus.INACTIVE)
+                .setParameter("id", firstTypeId)
+                .executeUpdate();
+
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(2))
+                .andExpect(jsonPath("$.topFurniture.furnitureTypeId").value(firstTypeId))
+                .andExpect(jsonPath("$.topFurniture.name").value("첫 가구"))
+                .andExpect(jsonPath("$.topTags").isEmpty());
+    }
+
+    @Test
+    void 빈_달은_빈_달력과_기록_수_0인_요약을_준다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        saveItem(member, LocalDate.of(2024, 1, 31));
+
+        calendar(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$").isEmpty());
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(0))
+                .andExpect(jsonPath("$.topFurniture").value(nullValue()))
+                .andExpect(jsonPath("$.topTags").isArray())
+                .andExpect(jsonPath("$.topTags").isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/items/calendar", "/api/v1/items/calendar/summary"})
+    void 달력과_요약의_월은_필수이고_연도와_월_형식이어야_한다(String path) throws Exception {
+        Member member = saveMemberWithRoom(true);
+
+        mockMvc.perform(get(path).header("Authorization", bearer(member)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header("Authorization", bearer(member)).param("month", "2024-2"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header("Authorization", bearer(member)).param("month", "2024-13"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/items/calendar", "/api/v1/items/calendar/summary"})
+    void 달력과_요약은_로그인이_필요하다(String path) throws Exception {
+        mockMvc.perform(get(path).param("month", "2024-02"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions calendar(Member member, String month) throws Exception {
+        return mockMvc.perform(get("/api/v1/items/calendar")
+                .header("Authorization", bearer(member))
+                .param("month", month));
+    }
+
+    private ResultActions calendarSummary(Member member, String month) throws Exception {
+        return mockMvc.perform(get("/api/v1/items/calendar/summary")
+                .header("Authorization", bearer(member))
+                .param("month", month));
     }
 
     @Test
@@ -604,9 +838,12 @@ class ItemControllerTest {
 
     // 등록 API는 항상 오늘로 기록하므로 다른 날짜의 아이템은 직접 저장한다
     private Item saveItem(Member member, LocalDate recordedOn) {
-        FurnitureType fridge = furnitureTypeRepository.findById(fridgeTypeId).orElseThrow();
-        return itemRepository.save(Item.record(member, fridge, recordedOn, imageKey(member), null,
-                ItemVisibility.PUBLIC));
+        return saveItem(member, fridgeTypeId, recordedOn, ItemVisibility.PUBLIC);
+    }
+
+    private Item saveItem(Member member, Long furnitureTypeId, LocalDate recordedOn, ItemVisibility visibility) {
+        FurnitureType furnitureType = furnitureTypeRepository.findById(furnitureTypeId).orElseThrow();
+        return itemRepository.save(Item.record(member, furnitureType, recordedOn, imageKey(member), null, visibility));
     }
 
     private Long createAndGetId(Member member, Long typeId) throws Exception {
