@@ -17,7 +17,6 @@ import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemResponse;
 import com.itta.toggleme.item.dto.ItemUpdateRequest;
 import com.itta.toggleme.item.exception.ItemDailyLimitExceededException;
-import com.itta.toggleme.item.exception.ItemExtraLinkInvalidException;
 import com.itta.toggleme.item.exception.ItemFurnitureNotSelectedException;
 import com.itta.toggleme.item.exception.ItemImageInvalidException;
 import com.itta.toggleme.item.exception.ItemLinkAgeRestrictedException;
@@ -46,7 +45,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -171,7 +169,7 @@ public class ItemService {
             if (!imageService.isUploadedBy(memberId, imageKey)) {
                 throw new ItemImageInvalidException();
             }
-            requireAllowedLinks(videoIds(link == null ? null : link.videoId(), extraLinks));
+            requireAllowedLinks(videoIds(link == null ? null : link.url(), extraLinks));
             return new RecordMedia(link, extraLinks, imageService.createViewUrl(imageKey));
         });
         Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
@@ -237,31 +235,20 @@ public class ItemService {
         List<ExtraLink> links = new ArrayList<>(requests.size());
         for (ExtraLinkRequest request : requests) {
             if (request == null) {
-                throw new ItemExtraLinkInvalidException();
+                throw new ItemLinkInvalidException();
             }
-            ExtraLink link = request.toExtraLink();
+            ExtraLink link = new ExtraLink(YouTubeLink.parse(request.url()).url(), request.memo());
             disallowedWordFilter.validate(link.memo());
             links.add(link);
         }
         return links;
     }
 
-    private List<String> videoIds(String primaryVideoId, List<ExtraLink> extraLinks) {
-        return Stream.concat(Stream.ofNullable(primaryVideoId), extraLinks.stream()
-                        .map(link -> videoId(link.url())).filter(Objects::nonNull))
+    private List<String> videoIds(String linkUrl, List<ExtraLink> extraLinks) {
+        return Stream.concat(Stream.ofNullable(linkUrl), extraLinks.stream().map(ExtraLink::url))
+                .map(url -> YouTubeLink.parse(url).videoId())
                 .distinct()
                 .toList();
-    }
-
-    private String videoId(String url) {
-        if (url == null) {
-            return null;
-        }
-        try {
-            return YouTubeLink.parse(url).videoId();
-        } catch (ItemLinkInvalidException e) {
-            return null;
-        }
     }
 
     // Data API로 연령 제한 여부를 확인한다. YouTube API 정책(III.E.4)상 영상 제목은 DB에 저장하지 않는다.
@@ -344,7 +331,7 @@ public class ItemService {
             List<ExtraLink> links = parseExtraLinks(request.extraLinks());
             List<String> requestedIds = videoIds(null, links);
             if (!requestedIds.isEmpty()) {
-                List<String> existingIds = videoIds(videoId(current.getLinkUrl()), current.getExtraLinks());
+                List<String> existingIds = videoIds(current.getLinkUrl(), current.getExtraLinks());
                 List<String> newIds = requestedIds.stream()
                         .filter(id -> !existingIds.contains(id))
                         .toList();

@@ -277,8 +277,9 @@ class ReportBlockIntegrationTest {
         var tv = furnitureTypes.findByCode("tv").orElseThrow();
         Item item = Item.recordLink(owner, tv, LocalDate.now(SERVICE_ZONE), link, "영상 제목", null,
                 ItemVisibility.PUBLIC);
-        item.replaceExtraLinks(List.of(new ExtraLink("https://www.netflix.com/title/123", "다시 보기"),
-                new ExtraLink("https://open.spotify.com/track/abc", null)));
+        String firstExtraUrl = "https://www.youtube.com/watch?v=abcdefghijk";
+        String secondExtraUrl = "https://www.youtube.com/shorts/lmnopqrstuv";
+        item.replaceExtraLinks(List.of(new ExtraLink(firstExtraUrl, "다시 보기"), new ExtraLink(secondExtraUrl, null)));
         long linkId = items.save(item).getId();
         reportItem(viewer, photoId, "SPAM").andExpect(status().isNoContent());
         reportItem(viewer, linkId, "SPAM").andExpect(status().isNoContent());
@@ -292,7 +293,7 @@ class ReportBlockIntegrationTest {
                 .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.linkUrl", linkId)
                         .value(contains(link.url())))
                 .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.extraLinks[*].url", linkId)
-                        .value(contains("https://www.netflix.com/title/123", "https://open.spotify.com/track/abc")))
+                        .value(contains(firstExtraUrl, secondExtraUrl)))
                 .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.extraLinks[*].memo", linkId)
                         .value(contains("다시 보기", null)));
     }

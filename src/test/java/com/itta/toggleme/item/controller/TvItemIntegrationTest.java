@@ -91,10 +91,6 @@ class TvItemIntegrationTest {
     private static final String THIRD_LINK = "https://www.youtube.com/watch?v=" + THIRD_VIDEO_ID;
     private static final String LINK = "https://youtu.be/" + VIDEO_ID + "?si=abc";
     private static final String CANONICAL_LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-    private static final String NETFLIX = "HTTPS://www.netflix.com/title/123?track=1#scene";
-    private static final String SPOTIFY = "https://open.spotify.com/track/abc";
-    private static final String CHANNEL_LINK = "https://www.youtube.com/@channel";
-    private static final String PLAYLIST_LINK = "http://www.youtube.com/playlist?list=example";
     private static final String THUMBNAIL = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
     private static final String TITLE = "영상 제목";
     private static final String CHANNEL = "영상 채널";
@@ -393,22 +389,20 @@ class TvItemIntegrationTest {
     void 대표_링크_없이_추가_링크와_메모를_저장하고_상세와_방_방문자에게_보여준다() throws Exception {
         String links = """
                 "extraLinks":[
-                    {"url":"  HTTPS://www.netflix.com/title/123?track=1#scene  ", "memo":"  다시 보기  "},
-                    {"url":"https://open.spotify.com/track/abc"},
-                    {"url":"%s", "memo":"  "},
+                    {"url":"%s", "memo":"  다시 보기  "},
                     {"url":"%s"},
-                    {"url":"%s"}
-                ]""".formatted(LINK, CHANNEL_LINK, PLAYLIST_LINK);
+                    {"url":"%s", "memo":"  "}
+                ]""".formatted(LINK, SECOND_LINK, THIRD_LINK);
         String response = create(tvId, photoFields(uploadedPhoto()) + "," + links)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(nullValue()))
                 .andExpect(jsonPath("$.extraLinks[*].url")
-                        .value(contains(NETFLIX, SPOTIFY, LINK, CHANNEL_LINK, PLAYLIST_LINK)))
+                        .value(contains(CANONICAL_LINK, SECOND_LINK, THIRD_LINK)))
                 .andReturn().getResponse().getContentAsString();
         Number id = JsonPath.read(response, "$.id");
         assertThat(reloadItem(id.longValue()).getExtraLinks()).containsExactly(
-                new ExtraLink(NETFLIX, "  다시 보기  "), new ExtraLink(SPOTIFY, null),
-                new ExtraLink(LINK, null), new ExtraLink(CHANNEL_LINK, null), new ExtraLink(PLAYLIST_LINK, null));
+                new ExtraLink(CANONICAL_LINK, "  다시 보기  "), new ExtraLink(SECOND_LINK, null),
+                new ExtraLink(THIRD_LINK, null));
 
         mockMvc.perform(get("/api/v1/items/{id}", id).header("Authorization", bearer))
                 .andExpect(status().isOk())
@@ -424,16 +418,16 @@ class TvItemIntegrationTest {
                         .param("furnitureTypeId", tvId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].extraLinks[*].url")
-                        .value(contains(NETFLIX, SPOTIFY, LINK, CHANNEL_LINK, PLAYLIST_LINK)))
+                        .value(contains(CANONICAL_LINK, SECOND_LINK, THIRD_LINK)))
                 .andExpect(jsonPath("$[0].extraLinks[0].memo").value("  다시 보기  "));
-        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID));
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID, THIRD_VIDEO_ID));
         verifyNoMoreInteractions(youTubeDataClient);
     }
 
     @Test
     void 대표_링크와_추가_링크_열_개를_저장하고_추가_링크_열한_개는_거부한다() throws Exception {
-        String[] ten = IntStream.range(0, 10).mapToObj(i -> SPOTIFY).toArray(String[]::new);
-        String[] eleven = IntStream.range(0, 11).mapToObj(i -> SPOTIFY).toArray(String[]::new);
+        String[] ten = IntStream.range(0, 10).mapToObj(i -> LINK).toArray(String[]::new);
+        String[] eleven = IntStream.range(0, 11).mapToObj(i -> LINK).toArray(String[]::new);
 
         create(tvId, photoFields(uploadedPhoto()) + LINK_FIELDS + "," + extraLinks(ten))
                 .andExpect(status().isCreated())
@@ -451,7 +445,8 @@ class TvItemIntegrationTest {
         create(tvId, photoFields(uploadedPhoto()) + LINK_FIELDS + "," + extraLinks(SECOND_LINK, LINK, CANONICAL_LINK))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.extraLinks[*].url").value(contains(SECOND_LINK, LINK, CANONICAL_LINK)));
+                .andExpect(jsonPath("$.extraLinks[*].url")
+                        .value(contains(SECOND_LINK, CANONICAL_LINK, CANONICAL_LINK)));
 
         verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID, SECOND_VIDEO_ID));
         verifyNoMoreInteractions(youTubeDataClient);
@@ -460,15 +455,41 @@ class TvItemIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "null", "{}", "{\"url\":null}", "{\"url\":\"\"}", "{\"url\":\"  \"}",
+            "{\"url\":\"https://www.netflix.com/title/123\"}", "{\"url\":\"https://open.spotify.com/track/abc\"}",
+            "{\"url\":\"https://www.youtube.com/@channel\"}",
+            "{\"url\":\"https://www.youtube.com/playlist?list=example\"}",
             "{\"url\":\"javascript:alert(1)\"}", "{\"url\":\"www.example.com\"}",
             "{\"url\":\"https://google.com@evil.com\"}", "{\"url\":\"https:///path\"}",
             "{\"url\":\"https://example.com/a b\"}"
     })
-    void 유효하지_않은_추가_링크_원소를_거부한다(String invalidLink) throws Exception {
-        create(tvId, photoFields(uploadedPhoto()) + ",\"extraLinks\":[" + invalidLink + "]")
+    void 유효하지_않은_추가_링크가_섞이면_기록을_저장하지_않는다(String invalidLink) throws Exception {
+        long before = itemRepository.count();
+        String links = ",\"extraLinks\":[{\"url\":\"%s\"},%s]".formatted(LINK, invalidLink);
+
+        create(tvId, photoFields(uploadedPhoto()) + links)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ITEM_EXTRA_LINK_INVALID"))
-                .andExpect(jsonPath("$.message").value("http:// 또는 https://로 시작하는 500자 이하 링크만 추가할 수 있어요."));
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_INVALID"));
+        assertThat(itemRepository.count()).isEqualTo(before);
+        verifyNoInteractions(youTubeDataClient);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://www.netflix.com/title/123", "https://open.spotify.com/track/abc",
+            "https://www.youtube.com/@channel", "https://www.youtube.com/playlist?list=example"
+    })
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void 유튜브_영상이_아닌_추가_링크가_섞이면_수정하지_않는다(String invalidUrl) throws Exception {
+        Long id = storePhotoItem(tvId, LINK, THIRD_LINK).getId();
+
+        update(id, extraLinks(SECOND_LINK, invalidUrl) + ",\"memo\":\"새 메모\",\"visibility\":\"PRIVATE\"")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_INVALID"));
+
+        Item item = reloadItem(id);
+        assertThat(item.getExtraLinks()).containsExactly(new ExtraLink(THIRD_LINK, null));
+        assertThat(item.getMemo()).isEqualTo("기존 메모");
+        assertThat(item.getVisibility()).isEqualTo(ItemVisibility.PUBLIC);
         verifyNoInteractions(youTubeDataClient);
     }
 
@@ -476,7 +497,7 @@ class TvItemIntegrationTest {
     void TV가_아닌_가구에는_추가_링크를_기록할_수_없다() throws Exception {
         Long fridgeId = furnitureTypeRepository.findByCode("fridge").orElseThrow().getId();
 
-        create(fridgeId, photoFields(uploadedPhoto()) + "," + extraLinks(SPOTIFY))
+        create(fridgeId, photoFields(uploadedPhoto()) + "," + extraLinks(LINK))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ITEM_LINK_NOT_ALLOWED"))
                 .andExpect(jsonPath("$.message").value("링크는 TV에만 기록할 수 있어요."));
@@ -486,22 +507,22 @@ class TvItemIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void 추가_링크를_생략하거나_null이면_유지하고_배열을_보내면_순서대로_교체한다() throws Exception {
-        Long id = storePhotoItem(tvId, LINK, NETFLIX).getId();
+        Long id = storePhotoItem(tvId, LINK, SECOND_LINK).getId();
 
         update(id, "\"memo\":\"바뀐 메모\"").andExpect(status().isOk())
-                .andExpect(jsonPath("$.extraLinks[0].url").value(NETFLIX));
+                .andExpect(jsonPath("$.extraLinks[0].url").value(SECOND_LINK));
         update(id, "\"extraLinks\":null").andExpect(status().isOk())
-                .andExpect(jsonPath("$.extraLinks[0].url").value(NETFLIX));
+                .andExpect(jsonPath("$.extraLinks[0].url").value(SECOND_LINK));
 
         update(id, """
                 "linkUrl":"%s", "extraLinks":[{"url":"%s","memo":"재생 목록"}, {"url":"%s"}]
-                """.formatted(SECOND_LINK, SPOTIFY, NETFLIX))
+                """.formatted(SECOND_LINK, "https://youtu.be/" + THIRD_VIDEO_ID, SECOND_LINK))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
-                .andExpect(jsonPath("$.extraLinks[*].url").value(contains(SPOTIFY, NETFLIX)))
+                .andExpect(jsonPath("$.extraLinks[*].url").value(contains(THIRD_LINK, SECOND_LINK)))
                 .andExpect(jsonPath("$.extraLinks[0].memo").value("재생 목록"));
         assertThat(reloadItem(id).getExtraLinks()).containsExactly(
-                new ExtraLink(SPOTIFY, "재생 목록"), new ExtraLink(NETFLIX, null));
+                new ExtraLink(THIRD_LINK, "재생 목록"), new ExtraLink(SECOND_LINK, null));
 
         update(id, extraLinks()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.extraLinks").isEmpty())
@@ -512,7 +533,8 @@ class TvItemIntegrationTest {
         assertThat(item.getLinkThumbnailUrl()).isEqualTo(THUMBNAIL);
         assertThat(jdbcTemplate.queryForObject("select extra_links is null from item where id = ?",
                 Boolean.class, id)).isTrue();
-        verifyNoInteractions(youTubeDataClient);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(THIRD_VIDEO_ID));
+        verifyNoMoreInteractions(youTubeDataClient);
     }
 
     @Test
@@ -528,7 +550,8 @@ class TvItemIntegrationTest {
 
         update(id, extraLinks(sameVideoOtherUrl, LINK, THIRD_LINK, thirdVideoOtherUrl)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.extraLinks[*].url")
-                        .value(contains(sameVideoOtherUrl, LINK, THIRD_LINK, thirdVideoOtherUrl)));
+                        .value(contains("https://www.youtube.com/watch?v=" + SECOND_VIDEO_ID,
+                                CANONICAL_LINK, THIRD_LINK, THIRD_LINK)));
         update(id, extraLinks(THIRD_LINK, SECOND_LINK, LINK)).andExpect(status().isOk());
 
         verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(THIRD_VIDEO_ID));
@@ -538,7 +561,7 @@ class TvItemIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void 연령_제한_영상으로_수정하면_기존_추가_링크와_메모와_공개_범위를_유지한다() throws Exception {
-        Long id = storePhotoItem(tvId, LINK, NETFLIX).getId();
+        Long id = storePhotoItem(tvId, LINK, THIRD_LINK).getId();
         given(youTubeDataClient.hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID))).willReturn(true);
 
         update(id, extraLinks(SECOND_LINK) + ",\"memo\":\"새 메모\",\"visibility\":\"PRIVATE\"")
@@ -546,7 +569,7 @@ class TvItemIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ITEM_LINK_AGE_RESTRICTED"));
 
         Item item = reloadItem(id);
-        assertThat(item.getExtraLinks()).containsExactly(new ExtraLink(NETFLIX, null));
+        assertThat(item.getExtraLinks()).containsExactly(new ExtraLink(THIRD_LINK, null));
         assertThat(item.getMemo()).isEqualTo("기존 메모");
         assertThat(item.getVisibility()).isEqualTo(ItemVisibility.PUBLIC);
         verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID));
@@ -558,7 +581,7 @@ class TvItemIntegrationTest {
         Long fridgeId = furnitureTypeRepository.findByCode("fridge").orElseThrow().getId();
         Long id = storePhotoItem(fridgeId, null).getId();
 
-        update(id, extraLinks(SPOTIFY)).andExpect(status().isBadRequest())
+        update(id, extraLinks(LINK)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ITEM_LINK_NOT_ALLOWED"));
         update(id, extraLinks()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.extraLinks").isEmpty());
@@ -589,7 +612,7 @@ class TvItemIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void 유튜브_확인_중_격리된_기록은_저장_직전에_거부한다() throws Exception {
-        Long id = storePhotoItem(tvId, LINK, NETFLIX).getId();
+        Long id = storePhotoItem(tvId, LINK, THIRD_LINK).getId();
         given(youTubeDataClient.hasAgeRestrictedVideo(List.of(SECOND_VIDEO_ID))).willAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             jdbcTemplate.update("update item set hidden_reason = 'CHILD_SAFETY' where id = ?", id);
@@ -601,7 +624,7 @@ class TvItemIntegrationTest {
 
         Item item = reloadItem(id);
         assertThat(item.isQuarantined()).isTrue();
-        assertThat(item.getExtraLinks()).containsExactly(new ExtraLink(NETFLIX, null));
+        assertThat(item.getExtraLinks()).containsExactly(new ExtraLink(THIRD_LINK, null));
     }
 
     @Test
@@ -611,8 +634,8 @@ class TvItemIntegrationTest {
                 LocalDate.of(2026, 1, 1), YouTubeLink.parse(LINK), TITLE, null, ItemVisibility.PUBLIC);
         Long id = itemRepository.saveAndFlush(legacy).getId();
 
-        update(id, extraLinks(LINK, NETFLIX)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.extraLinks[*].url").value(contains(LINK, NETFLIX)));
+        update(id, extraLinks(LINK)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraLinks[0].url").value(CANONICAL_LINK));
         update(id, extraLinks()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.extraLinks").isEmpty())
                 .andExpect(jsonPath("$.linkUrl").value(CANONICAL_LINK))
@@ -622,19 +645,21 @@ class TvItemIntegrationTest {
 
     @Test
     void 생성에서_추가_링크의_주소는_500자_메모는_200자까지_받는다() throws Exception {
-        String url = "https://example.com/" + "x".repeat(480);
+        String prefix = LINK + "&suffix=";
+        String url = prefix + "x".repeat(500 - prefix.length());
         String memo = "가".repeat(200);
         String photo = photoFields(uploadedPhoto());
-        String fields = ",\"extraLinks\":[{\"url\":\"  %s  \", \"memo\":\"%s\"}]";
+        String fields = ",\"extraLinks\":[{\"url\":\"%s\", \"memo\":\"%s\"}]";
 
         create(tvId, photo + fields.formatted(url + "x", memo)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ITEM_EXTRA_LINK_INVALID"));
+                .andExpect(jsonPath("$.errors[0].reason").value("링크 주소가 너무 깁니다."));
         create(tvId, photo + fields.formatted(url, memo + "가")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].reason").value("메모는 200자 이하로 입력해 주세요."));
         create(tvId, photo + fields.formatted(url, memo)).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.extraLinks[0].url").value(url))
+                .andExpect(jsonPath("$.extraLinks[0].url").value(CANONICAL_LINK))
                 .andExpect(jsonPath("$.extraLinks[0].memo").value(memo));
-        verifyNoInteractions(youTubeDataClient);
+        verify(youTubeDataClient).hasAgeRestrictedVideo(List.of(VIDEO_ID));
+        verifyNoMoreInteractions(youTubeDataClient);
     }
 
     @Test
@@ -649,23 +674,23 @@ class TvItemIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void 수정에서_추가_링크_개수와_길이와_메모를_검증한다() throws Exception {
-        Long id = storePhotoItem(tvId, LINK, NETFLIX).getId();
+        Long id = storePhotoItem(tvId, LINK, THIRD_LINK).getId();
         String[] tooMany = IntStream.range(0, 11).mapToObj(i -> SECOND_LINK).toArray(String[]::new);
-        String url = "https://example.com/" + "x".repeat(481);
+        String url = SECOND_LINK + "?suffix=" + "x".repeat(500);
         String fields = "\"extraLinks\":[{\"url\":\"%s\", \"memo\":\"%s\"}]";
 
         update(id, extraLinks(tooMany)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].reason").value("추가 링크는 10개까지 넣을 수 있습니다."));
         update(id, extraLinks(url)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ITEM_EXTRA_LINK_INVALID"));
+                .andExpect(jsonPath("$.errors[0].reason").value("링크 주소가 너무 깁니다."));
         update(id, fields.formatted(SECOND_LINK, "가".repeat(201))).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].reason").value("메모는 200자 이하로 입력해 주세요."));
         update(id, fields.formatted(SECOND_LINK, "FuCk")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CONTENT_NOT_ALLOWED"));
         update(id, "\"extraLinks\":[null]").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ITEM_EXTRA_LINK_INVALID"));
+                .andExpect(jsonPath("$.code").value("ITEM_LINK_INVALID"));
 
-        assertThat(reloadItem(id).getExtraLinks()).containsExactly(new ExtraLink(NETFLIX, null));
+        assertThat(reloadItem(id).getExtraLinks()).containsExactly(new ExtraLink(THIRD_LINK, null));
         verifyNoInteractions(youTubeDataClient);
     }
 

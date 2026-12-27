@@ -41,8 +41,8 @@ class ItemTest {
     @Test
     void 추가_링크를_교체하고_비워도_대표_링크를_유지한다() {
         Item item = Item.recordLink(null, null, TODAY, FIRST_LINK, "기존 제목", null, ItemVisibility.PUBLIC);
-        ExtraLink first = new ExtraLink("https://example.com/1", "메모");
-        ExtraLink second = new ExtraLink("https://example.com/2", null);
+        ExtraLink first = new ExtraLink("https://www.youtube.com/watch?v=lmnopqrstuv", "메모");
+        ExtraLink second = new ExtraLink("https://www.youtube.com/shorts/ZYXWVUTSRQP", null);
 
         item.replaceExtraLinks(List.of(first));
         item.replaceExtraLinks(List.of(second, first));
