@@ -3,6 +3,7 @@ package com.itta.toggleme.report.service;
 import com.itta.toggleme.item.domain.Item;
 import com.itta.toggleme.item.domain.ItemHiddenReason;
 import com.itta.toggleme.item.domain.ItemTag;
+import com.itta.toggleme.item.dto.ExtraLinkResponse;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
@@ -147,6 +148,7 @@ public class AdminReportService {
                 .map(ItemTag::getName)
                 .toList();
         return new Target(false, item.getHiddenReason() != null, item.getMember().getHandle(), null,
-                itemService.resolveImageUrl(item), item.getMemo(), tags);
+                itemService.resolveImageUrl(item), item.getLinkUrl(),
+                item.getExtraLinks().stream().map(ExtraLinkResponse::from).toList(), item.getMemo(), tags);
     }
 }

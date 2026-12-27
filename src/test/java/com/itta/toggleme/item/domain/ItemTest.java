@@ -13,7 +13,6 @@ class ItemTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 21);
     private static final YouTubeLink FIRST_LINK = YouTubeLink.parse("https://youtu.be/abcdefghijk");
-    private static final YouTubeLink SECOND_LINK = YouTubeLink.parse("https://youtu.be/lmnopqrstuv");
 
     private static Item record(String memo) {
         return Item.record(null, null, TODAY, "images/test.jpg", memo, ItemVisibility.PRIVATE);
@@ -32,38 +31,28 @@ class ItemTest {
     }
 
     @Test
-    void 옛_단일_주소를_목록으로_돌려주고_링크가_없으면_빈_목록을_돌려준다() {
+    void 추가_링크를_저장한_적이_없으면_빈_목록을_돌려준다() {
         Item legacy = Item.recordLink(null, null, TODAY, FIRST_LINK, "기존 제목", null, ItemVisibility.PUBLIC);
 
-        assertThat(legacy.getLinkUrls()).containsExactly(FIRST_LINK.url());
-        assertThat(record(null).getLinkUrls()).isEmpty();
+        assertThat(legacy.getExtraLinks()).isEmpty();
+        assertThat(record(null).getExtraLinks()).isEmpty();
     }
 
     @Test
-    void 첫_링크의_주소와_썸네일을_저장하고_같은_첫_링크의_제목은_유지한다() {
+    void 추가_링크를_교체하고_비워도_대표_링크를_유지한다() {
         Item item = Item.recordLink(null, null, TODAY, FIRST_LINK, "기존 제목", null, ItemVisibility.PUBLIC);
+        ExtraLink first = new ExtraLink("https://www.youtube.com/watch?v=lmnopqrstuv", "메모");
+        ExtraLink second = new ExtraLink("https://www.youtube.com/shorts/ZYXWVUTSRQP", null);
 
-        item.replaceLinks(List.of(FIRST_LINK, SECOND_LINK));
+        item.replaceExtraLinks(List.of(first));
+        item.replaceExtraLinks(List.of(second, first));
+        assertThat(item.getExtraLinks()).containsExactly(second, first);
+
+        item.replaceExtraLinks(List.of());
+        assertThat(item.getExtraLinks()).isEmpty();
+        assertThat(item.getLinkUrl()).isEqualTo(FIRST_LINK.url());
+        assertThat(item.getLinkThumbnailUrl()).isEqualTo(FIRST_LINK.thumbnailUrl());
         assertThat(item.getLinkTitle()).isEqualTo("기존 제목");
-
-        item.replaceLinks(List.of(SECOND_LINK, FIRST_LINK));
-        assertThat(item.getLinkUrls()).containsExactly(SECOND_LINK.url(), FIRST_LINK.url());
-        assertThat(item.getLinkUrl()).isEqualTo(SECOND_LINK.url());
-        assertThat(item.getLinkThumbnailUrl()).isEqualTo(SECOND_LINK.thumbnailUrl());
-        assertThat(item.getLinkTitle()).isNull();
-    }
-
-    @Test
-    void 목록을_비우면_링크_컬럼의_값을_모두_지운다() {
-        Item item = Item.recordLink(null, null, TODAY, FIRST_LINK, "기존 제목", null, ItemVisibility.PUBLIC);
-        item.replaceLinks(List.of(FIRST_LINK, SECOND_LINK));
-
-        item.replaceLinks(List.of());
-
-        assertThat(item.getLinkUrls()).isEmpty();
-        assertThat(item.getLinkUrl()).isNull();
-        assertThat(item.getLinkThumbnailUrl()).isNull();
-        assertThat(item.getLinkTitle()).isNull();
     }
 
     @Test
