@@ -13,6 +13,7 @@ import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.domain.YouTubeLink;
 import com.itta.toggleme.item.dto.ExtraLinkRequest;
 import com.itta.toggleme.item.dto.ItemCalendarDayResponse;
+import com.itta.toggleme.item.dto.ItemCalendarSummaryResponse;
 import com.itta.toggleme.item.dto.ItemCreateRequest;
 import com.itta.toggleme.item.dto.ItemResponse;
 import com.itta.toggleme.item.dto.ItemUpdateRequest;
@@ -27,6 +28,7 @@ import com.itta.toggleme.item.exception.ItemNotFoundException;
 import com.itta.toggleme.item.exception.ItemTagInvalidException;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
+import com.itta.toggleme.item.repository.TasteTagCount;
 import com.itta.toggleme.item.service.handler.ItemRecordHandler;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
@@ -49,6 +51,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -265,16 +268,14 @@ public class ItemService {
     // 그날 기록한 아이템. 가구가 방에 켜져 있는지는 보지 않는다(방에서 뺀 뒤에도 기록은 볼 수 있다)
     public List<ItemResponse> getByDate(Long memberId, Long furnitureTypeId, LocalDate date) {
         requireFurnitureType(furnitureTypeId);
-        List<Item> items = itemRepository.findAllByMemberIdAndFurnitureTypeIdAndRecordedOnOrderById(
-                memberId, furnitureTypeId, date);
+        List<Item> items = itemRepository.findOwnerItemsByDate(memberId, furnitureTypeId, date);
         return toResponses(items);
     }
 
     public List<ItemCalendarDayResponse> getCalendar(Long memberId, Long furnitureTypeId, YearMonth month) {
         requireFurnitureType(furnitureTypeId);
-        List<Item> items = itemRepository
-                .findAllByMemberIdAndFurnitureTypeIdAndRecordedOnBetweenOrderByRecordedOnAscIdAsc(
-                        memberId, furnitureTypeId, month.atDay(1), month.atEndOfMonth());
+        List<Item> items = itemRepository.findOwnerItemsByDateRange(
+                memberId, furnitureTypeId, month.atDay(1), month.atEndOfMonth());
         Map<LocalDate, List<Item>> itemsByDate = new LinkedHashMap<>();
         for (Item item : items) {
             itemsByDate.computeIfAbsent(item.getRecordedOn(), date -> new ArrayList<>()).add(item);
@@ -286,6 +287,24 @@ public class ItemService {
                         resolveImageUrl(entry.getValue().getFirst())
                 ))
                 .toList();
+    }
+
+    public ItemCalendarSummaryResponse getCalendarSummary(Long memberId, YearMonth month) {
+        LocalDate from = month.atDay(1);
+        LocalDate to = month.atEndOfMonth();
+        List<ItemRepository.CalendarFurnitureCount> furnitureCounts =
+                itemRepository.countOwnerItemsByFurniture(memberId, from, to);
+        if (furnitureCounts.isEmpty()) {
+            return new ItemCalendarSummaryResponse(0, null, List.of());
+        }
+
+        long itemCount = furnitureCounts.stream().mapToLong(ItemRepository.CalendarFurnitureCount::getItemCount).sum();
+        ItemRepository.CalendarFurnitureCount first = furnitureCounts.getFirst();
+        ItemCalendarSummaryResponse.TopFurniture topFurniture =
+                new ItemCalendarSummaryResponse.TopFurniture(first.getFurnitureTypeId(), first.getName());
+        List<String> topTags = itemTagRepository.findTasteTagCounts(memberId, null, from, to, Pageable.ofSize(3))
+                .stream().map(TasteTagCount::name).toList();
+        return new ItemCalendarSummaryResponse(itemCount, topFurniture, topTags);
     }
 
     public ItemResponse getDetail(Long memberId, Long itemId) {
@@ -404,7 +423,7 @@ public class ItemService {
     }
 
     private void requireFurnitureType(Long furnitureTypeId) {
-        if (!furnitureTypeRepository.existsById(furnitureTypeId)) {
+        if (furnitureTypeId != null && !furnitureTypeRepository.existsById(furnitureTypeId)) {
             throw new FurnitureTypeNotFoundException();
         }
     }
