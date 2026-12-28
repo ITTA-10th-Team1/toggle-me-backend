@@ -107,6 +107,29 @@ class LocalLoginIntegrationTest {
     }
 
     @Test
+    void 같은_아이디를_5번_틀리면_맞는_비밀번호도_429이고_다른_IP에서는_로그인된다() throws Exception {
+        String loginId = signUpNewMember(PASSWORD).loginId();
+        for (int i = 0; i < 5; i++) {
+            loginFrom("203.0.113.10", loginId, "wrong-password1").andExpect(status().isUnauthorized());
+        }
+
+        loginFrom("203.0.113.10", loginId, PASSWORD)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("LOGIN_TOO_MANY_ATTEMPTS"));
+        loginFrom("203.0.113.11", loginId, PASSWORD).andExpect(status().isOk());
+    }
+
+    private ResultActions loginFrom(String ip, String loginId, String password) throws Exception {
+        return mockMvc.perform(post(LOGIN_URL)
+                .with(request -> {
+                    request.setRemoteAddr(ip);
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + password + "\"}"));
+    }
+
+    @Test
     void 비밀번호가_틀리면_401을_반환한다() throws Exception {
         String loginId = signUpNewMember(PASSWORD).loginId();
 

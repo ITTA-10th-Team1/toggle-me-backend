@@ -18,6 +18,7 @@ import com.itta.toggleme.auth.service.LoginIdReminderService;
 import com.itta.toggleme.auth.service.TokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -111,10 +112,14 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "자체 로그인 (아이디·비밀번호)")
+    @Operation(summary = "자체 로그인 (아이디·비밀번호)",
+            description = "같은 곳에서 한 아이디를 5번(아이디를 바꿔 가며 30번) 틀리면 15분 동안 429 LOGIN_TOO_MANY_ATTEMPTS")
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LocalLoginRequest request) {
-        return ResponseEntity.ok(localAuthService.login(request.loginId(), request.password()));
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LocalLoginRequest request,
+                                               HttpServletRequest httpRequest) {
+        // Nginx 뒤에서도 실제 접속 IP다(server.forward-headers-strategy: native)
+        return ResponseEntity.ok(localAuthService.login(
+                request.loginId(), request.password(), httpRequest.getRemoteAddr()));
     }
 
     @Operation(summary = "토큰 갱신 (Refresh Token은 1회용)")
