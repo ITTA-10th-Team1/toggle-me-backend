@@ -60,6 +60,8 @@ public class LocalAuthService {
 
         saveAccount(member, normalizedLoginId, normalizedEmail, emailVerifiedAt, passwordEncoder.encode(password));
         member.convertFromGuest();
+        // 게스트 때 발급한 토큰은 더 쓰지 못하게 하고 새로 발급한다
+        tokenService.revokeAll(memberId);
         return LoginResponse.of(tokenService.issue(member), member);
     }
 
