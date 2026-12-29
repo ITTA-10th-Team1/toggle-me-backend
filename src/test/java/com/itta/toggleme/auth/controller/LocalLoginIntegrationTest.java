@@ -107,6 +107,52 @@ class LocalLoginIntegrationTest {
     }
 
     @Test
+    void 같은_아이디를_5번_틀리면_맞는_비밀번호도_429이고_다른_IP에서는_로그인된다() throws Exception {
+        String loginId = signUpNewMember(PASSWORD).loginId();
+        for (int i = 0; i < 5; i++) {
+            loginFrom("203.0.113.10", loginId, "wrong-password1").andExpect(status().isUnauthorized());
+        }
+
+        loginFrom("203.0.113.10", loginId, PASSWORD)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("LOGIN_TOO_MANY_ATTEMPTS"));
+        loginFrom("203.0.113.11", loginId, PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void 맞는_비밀번호로는_5번을_넘게_로그인해도_막히지_않는다() throws Exception {
+        String loginId = signUpNewMember(PASSWORD).loginId();
+
+        for (int i = 0; i < 6; i++) {
+            loginFrom("203.0.113.20", loginId, PASSWORD).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void 대문자나_악센트_글자로_바꿔_적어도_같은_계정의_시도로_센다() throws Exception {
+        String loginId = "m" + randomSuffix();
+        signUp(loginId, PASSWORD);
+        String upper = loginId.toUpperCase();
+        String accented = "ḿ" + loginId.substring(1);
+        for (String variant : new String[] {loginId, upper, accented, loginId, upper}) {
+            loginFrom("203.0.113.30", variant, "wrong-password1").andExpect(status().isUnauthorized());
+        }
+
+        loginFrom("203.0.113.30", accented, PASSWORD).andExpect(status().isTooManyRequests());
+        loginFrom("203.0.113.30", upper, PASSWORD).andExpect(status().isTooManyRequests());
+    }
+
+    private ResultActions loginFrom(String ip, String loginId, String password) throws Exception {
+        return mockMvc.perform(post(LOGIN_URL)
+                .with(request -> {
+                    request.setRemoteAddr(ip);
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + password + "\"}"));
+    }
+
+    @Test
     void 비밀번호가_틀리면_401을_반환한다() throws Exception {
         String loginId = signUpNewMember(PASSWORD).loginId();
 
@@ -215,7 +261,11 @@ class LocalLoginIntegrationTest {
     }
 
     private Account signUpNewMember(String password) throws Exception {
-        Account account = new Account(randomLoginId(), "user-" + UUID.randomUUID() + "@example.com");
+        return signUp(randomLoginId(), password);
+    }
+
+    private Account signUp(String loginId, String password) throws Exception {
+        Account account = new Account(loginId, "user-" + UUID.randomUUID() + "@example.com");
         mockMvc.perform(post(SIGN_UP_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(("{\"loginId\":\"%s\",\"email\":\"%s\",\"emailVerificationToken\":\"%s\","

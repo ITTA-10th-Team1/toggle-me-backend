@@ -30,6 +30,7 @@ public class LocalAuthService {
     private final TokenService tokenService;
     private final EmailVerificationService emailVerificationService;
     private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     @Transactional
     public LoginResponse signUp(String loginId, String email, String emailVerificationToken, String password,
@@ -59,6 +60,8 @@ public class LocalAuthService {
 
         saveAccount(member, normalizedLoginId, normalizedEmail, emailVerifiedAt, passwordEncoder.encode(password));
         member.convertFromGuest();
+        // 게스트 때 발급한 토큰은 더 쓰지 못하게 하고 새로 발급한다
+        tokenService.revokeAll(memberId);
         return LoginResponse.of(tokenService.issue(member), member);
     }
 
@@ -77,9 +80,13 @@ public class LocalAuthService {
     }
 
     @Transactional
-    public LoginResponse login(String loginId, String password) {
-        Optional<LocalAccount> found = localAccountRepository.findWithMemberByLoginId(
-                LocalAccount.normalizeLoginId(loginId));
+    public LoginResponse login(String loginId, String password, String clientIp) {
+        String normalizedLoginId = LocalAccount.normalizeLoginId(loginId);
+        Optional<LocalAccount> found = localAccountRepository.findWithMemberByLoginId(normalizedLoginId);
+        // DB는 악센트가 다른 글자(m, ḿ)도 같은 아이디로 찾으므로 입력이 아니라 찾은 계정의 아이디로 센다
+        String attemptKey = found.map(account -> LocalAccount.normalizeLoginId(account.getLoginId()))
+                .orElse(normalizedLoginId);
+        loginAttemptLimiter.acquire(attemptKey, clientIp);
         // 계정이 없어도 해시 비교를 수행해서 응답 시간으로 가입 여부를 알 수 없게 한다
         String storedHash = found.map(LocalAccount::getPasswordHash).orElse(MISSING_ACCOUNT_HASH);
         boolean passwordMatches = passwordEncoder.matches(password, storedHash);
@@ -88,6 +95,7 @@ public class LocalAuthService {
                 .filter(account -> passwordMatches)
                 .map(LocalAccount::getMember)
                 .orElseThrow(CredentialsInvalidException::new);
+        loginAttemptLimiter.succeeded(attemptKey, clientIp);
         member.requireNotSuspended();
         if (member.getStatus() != MemberStatus.ACTIVE) {
             throw new CredentialsInvalidException();

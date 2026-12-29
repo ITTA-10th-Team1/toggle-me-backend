@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.itta.toggleme.auth.exception.LoginTooManyAttemptsException;
 import com.itta.toggleme.auth.dto.LoginResponse;
 import com.itta.toggleme.auth.dto.TokenResponse;
 import com.itta.toggleme.auth.exception.CredentialsInvalidException;
@@ -60,6 +61,9 @@ class LocalAuthServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private LoginAttemptLimiter loginAttemptLimiter;
 
     @InjectMocks
     private LocalAuthService localAuthService;
@@ -154,7 +158,7 @@ class LocalAuthServiceTest {
         given(passwordEncoder.matches("password1", "hashed")).willReturn(true);
         given(tokenService.issue(member)).willReturn(TOKEN);
 
-        LoginResponse response = localAuthService.login("chaeee22", "password1");
+        LoginResponse response = localAuthService.login("chaeee22", "password1", "127.0.0.1");
 
         assertThat(response.accessToken()).isEqualTo("access-token");
         assertThat(response.onboardingRequired()).isTrue();
@@ -167,7 +171,7 @@ class LocalAuthServiceTest {
         given(passwordEncoder.matches("password1", "hashed")).willReturn(true);
         given(tokenService.issue(member)).willReturn(TOKEN);
 
-        LoginResponse response = localAuthService.login("  CHAEEE22 ", "password1");
+        LoginResponse response = localAuthService.login("  CHAEEE22 ", "password1", "127.0.0.1");
 
         assertThat(response.accessToken()).isEqualTo("access-token");
     }
@@ -181,7 +185,7 @@ class LocalAuthServiceTest {
         given(passwordEncoder.matches("password1", "hashed")).willReturn(true);
         given(tokenService.issue(member)).willReturn(TOKEN);
 
-        LoginResponse response = localAuthService.login("chaeee22", "password1");
+        LoginResponse response = localAuthService.login("chaeee22", "password1", "127.0.0.1");
 
         assertThat(response.onboardingRequired()).isFalse();
         assertThat(response.onboardingStep().name()).isEqualTo("DONE");
@@ -193,7 +197,7 @@ class LocalAuthServiceTest {
         givenAccount(member, "chaeee22", "hashed");
         given(passwordEncoder.matches("wrong-password", "hashed")).willReturn(false);
 
-        assertThatThrownBy(() -> localAuthService.login("chaeee22", "wrong-password"))
+        assertThatThrownBy(() -> localAuthService.login("chaeee22", "wrong-password", "127.0.0.1"))
                 .isInstanceOf(CredentialsInvalidException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.CREDENTIALS_INVALID);
 
@@ -205,7 +209,7 @@ class LocalAuthServiceTest {
         given(localAccountRepository.findWithMemberByLoginId("nobody")).willReturn(Optional.empty());
         given(passwordEncoder.matches(eq("password1"), anyString())).willReturn(false);
 
-        assertThatThrownBy(() -> localAuthService.login("nobody", "password1"))
+        assertThatThrownBy(() -> localAuthService.login("nobody", "password1", "127.0.0.1"))
                 .isInstanceOf(CredentialsInvalidException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.CREDENTIALS_INVALID);
 
@@ -218,7 +222,7 @@ class LocalAuthServiceTest {
         given(localAccountRepository.findWithMemberByLoginId("nobody")).willReturn(Optional.empty());
         given(passwordEncoder.matches(eq("any-password"), anyString())).willReturn(true);
 
-        assertThatThrownBy(() -> localAuthService.login("nobody", "any-password"))
+        assertThatThrownBy(() -> localAuthService.login("nobody", "any-password", "127.0.0.1"))
                 .isInstanceOf(CredentialsInvalidException.class);
 
         verifyNoInteractions(tokenService);
@@ -231,7 +235,7 @@ class LocalAuthServiceTest {
         givenAccount(member, "chaeee22", "hashed");
         given(passwordEncoder.matches("password1", "hashed")).willReturn(true);
 
-        assertThatThrownBy(() -> localAuthService.login("chaeee22", "password1"))
+        assertThatThrownBy(() -> localAuthService.login("chaeee22", "password1", "127.0.0.1"))
                 .isInstanceOf(CredentialsInvalidException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.CREDENTIALS_INVALID);
 
@@ -268,5 +272,15 @@ class LocalAuthServiceTest {
     private void givenAccount(Member member, String loginId, String passwordHash) {
         given(localAccountRepository.findWithMemberByLoginId(loginId))
                 .willReturn(Optional.of(LocalAccount.create(member, loginId, "user@example.com", null, passwordHash)));
+    }
+
+    @Test
+    void 시도_횟수를_넘으면_비밀번호를_확인하지_않는다() {
+        willThrow(new LoginTooManyAttemptsException())
+                .given(loginAttemptLimiter).acquire("chaeee22", "127.0.0.1");
+
+        assertThatThrownBy(() -> localAuthService.login("chaeee22", "password1", "127.0.0.1"))
+                .isInstanceOf(LoginTooManyAttemptsException.class);
+        verifyNoInteractions(passwordEncoder, tokenService);
     }
 }
