@@ -12,6 +12,7 @@
 | [api-conventions.md](api-conventions.md) | API URL, 요청·응답, 오류, 인증 규칙 |
 | [persistence.md](persistence.md) | DB 네이밍, 엔티티, 연관관계, 트랜잭션, 마이그레이션 규칙 |
 | [testing.md](testing.md) | 테스트 종류, 네이밍, 좋은 테스트 기준 |
+| [system-flow.md](system-flow.md) | 기능별 흐름과 상황, 연결된 자동 테스트 |
 | [development-cycle.md](development-cycle.md) | 브랜치, 커밋, PR, 리뷰, 병합 절차 |
 | [quality-gates.md](quality-gates.md) | PR 및 병합 전 확인 기준 |
 | [decisions/](decisions/README.md) | 주요 결정의 ADR |
