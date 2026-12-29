@@ -37,7 +37,9 @@ import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.RoomStatus;
 import com.itta.toggleme.room.exception.FurnitureTypeNotFoundException;
+import com.itta.toggleme.room.exception.RoomNotFoundException;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
+import com.itta.toggleme.room.repository.RoomFloorRepository;
 import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -68,11 +70,13 @@ public class ItemService {
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
     private static final int MAX_TAG_LENGTH = 20;
     private static final int ROOM_ITEMS_PAGE_SIZE = 20;
+    private static final int FIRST_FLOOR_NUMBER = 1;
 
     private final ItemRepository itemRepository;
     private final ItemTagRepository itemTagRepository;
     private final MemberRepository memberRepository;
     private final FurnitureTypeRepository furnitureTypeRepository;
+    private final RoomFloorRepository roomFloorRepository;
     private final RoomFurnitureRepository roomFurnitureRepository;
     private final ImageService imageService;
     private final ImageCleanupService imageCleanupService;
@@ -90,6 +94,7 @@ public class ItemService {
             ItemTagRepository itemTagRepository,
             MemberRepository memberRepository,
             FurnitureTypeRepository furnitureTypeRepository,
+            RoomFloorRepository roomFloorRepository,
             RoomFurnitureRepository roomFurnitureRepository,
             ImageService imageService,
             ImageCleanupService imageCleanupService,
@@ -104,6 +109,7 @@ public class ItemService {
         this.itemTagRepository = itemTagRepository;
         this.memberRepository = memberRepository;
         this.furnitureTypeRepository = furnitureTypeRepository;
+        this.roomFloorRepository = roomFloorRepository;
         this.roomFurnitureRepository = roomFurnitureRepository;
         this.imageService = imageService;
         this.imageCleanupService = imageCleanupService;
@@ -129,21 +135,21 @@ public class ItemService {
                 : itemRepository.findMyItemsLatest(memberId, cursor, limit));
     }
 
-    // 방에서 가구를 눌렀을 때 보는 기록. 꺼진 가구는 404. 주인이 아니면 공개 기록만
+    // 공유 방에서 가구를 눌렀을 때 1층 기록만 보여준다. 1층에서 꺼진 가구는 404. 주인이 아니면 공개 기록만
     public List<ItemResponse> getRoomItems(Long ownerId, boolean includePrivate, Long furnitureTypeId, Long before) {
-        requireActiveFurniture(ownerId, furnitureTypeId);
+        requireActiveFurniture(ownerId, furnitureTypeId, FIRST_FLOOR_NUMBER);
         return toResponses(itemRepository.findRoomItems(
-                ownerId, furnitureTypeId, includePrivate, before, Limit.of(ROOM_ITEMS_PAGE_SIZE)));
+                ownerId, furnitureTypeId, FIRST_FLOOR_NUMBER, includePrivate, before, Limit.of(ROOM_ITEMS_PAGE_SIZE)));
     }
 
     // 내 가구별 피드(비공개 포함, 20개씩). 칸 배치는 프론트가 계산하고 서버는 목록만 준다.
-    // 방에서 꺼진 가구는 404(방 조회와 같은 규칙)
-    public List<ItemResponse> getFeed(Long memberId, Long furnitureTypeId, ItemSort sort, Long cursor) {
-        requireActiveFurniture(memberId, furnitureTypeId);
+    // 조회하는 층에서 꺼진 가구는 404(방 조회와 같은 규칙)
+    public List<ItemResponse> getFeed(Long memberId, Long furnitureTypeId, int floorNumber, ItemSort sort, Long cursor) {
+        requireActiveFurniture(memberId, furnitureTypeId, floorNumber);
         Limit limit = Limit.of(ROOM_ITEMS_PAGE_SIZE);
         return toResponses(sort == ItemSort.OLDEST
-                ? itemRepository.findMyItemsByFurnitureOldest(memberId, furnitureTypeId, cursor, limit)
-                : itemRepository.findRoomItems(memberId, furnitureTypeId, true, cursor, limit));
+                ? itemRepository.findMyItemsByFurnitureOldest(memberId, furnitureTypeId, floorNumber, cursor, limit)
+                : itemRepository.findRoomItems(memberId, furnitureTypeId, floorNumber, true, cursor, limit));
     }
 
     @Transactional(propagation = Propagation.SUPPORTS)
@@ -161,8 +167,9 @@ public class ItemService {
         }
         // 동의하지 않은 회원의 요청으로 외부를 호출하지 않게 먼저 본다. 저장 직전 잠금 뒤에 한 번 더 확인한다
         consentService.requireRequired(memberId);
-        requireRecordableFurniture(memberId, request.furnitureTypeId(), linkUrl != null || !extraLinkRequests.isEmpty(),
-                LocalDate.now(SERVICE_ZONE));
+        int floorNumber = request.floorNumber() == null ? FIRST_FLOOR_NUMBER : request.floorNumber();
+        requireRecordableFurniture(memberId, request.furnitureTypeId(), floorNumber,
+                linkUrl != null || !extraLinkRequests.isEmpty(), LocalDate.now(SERVICE_ZONE));
         requireUnusedImage(imageKey);
         YouTubeLink link = linkUrl == null ? null : YouTubeLink.parse(linkUrl);
         List<ExtraLink> extraLinks = parseExtraLinks(extraLinkRequests);
@@ -175,17 +182,20 @@ public class ItemService {
             requireAllowedLinks(videoIds(link == null ? null : link.url(), extraLinks));
             return new RecordMedia(link, extraLinks, imageService.createViewUrl(imageKey));
         });
-        Item item = writeTransaction.execute(status -> record(memberId, request, media, tagNames));
+        Item item = writeTransaction.execute(status -> record(memberId, request, floorNumber, media, tagNames));
         return ItemResponse.from(item, media.imageUrl(), tagNames);
     }
 
-    private Item record(Long memberId, ItemCreateRequest request, RecordMedia media, List<String> tagNames) {
+    private Item record(
+            Long memberId, ItemCreateRequest request, int floorNumber, RecordMedia media, List<String> tagNames
+    ) {
         // 외부 호출 중 조건이 바뀌었을 수 있으므로 회원 행을 잠그고 다시 확인한다.
         Member member = memberRepository.findByIdForUpdate(memberId).orElseThrow(MemberNotFoundException::new);
         consentService.requireRequired(memberId);
         LocalDate recordedOn = LocalDate.now(SERVICE_ZONE);
         FurnitureType furnitureType = requireRecordableFurniture(
-                memberId, request.furnitureTypeId(), media.link() != null || !media.extraLinks().isEmpty(), recordedOn);
+                memberId, request.furnitureTypeId(), floorNumber,
+                media.link() != null || !media.extraLinks().isEmpty(), recordedOn);
         ItemRecordHandler handler = handlers.get(furnitureType.getCode());
         if (handler != null) {
             handler.validate(memberId, furnitureType, request);
@@ -200,6 +210,7 @@ public class ItemService {
         // 방 태그와 취향 분석은 공개 기록만 집계하므로 기본값은 공개다.
         ItemVisibility visibility = request.visibility() == null ? ItemVisibility.PUBLIC : request.visibility();
         Item item = Item.record(member, furnitureType, recordedOn, imageKey, request.memo(), visibility);
+        item.recordOnFloor(floorNumber);
         if (media.link() != null) {
             item.attachYouTubeLink(media.link(), null);
         }
@@ -212,12 +223,17 @@ public class ItemService {
     }
 
     private FurnitureType requireRecordableFurniture(
-            Long memberId, Long furnitureTypeId, boolean hasLink, LocalDate recordedOn
+            Long memberId, Long furnitureTypeId, int floorNumber, boolean hasLink, LocalDate recordedOn
     ) {
+        if (floorNumber != FIRST_FLOOR_NUMBER
+                && !roomFloorRepository.existsByRoomOwnerIdAndRoomStatusAndFloorNumber(
+                        memberId, RoomStatus.ACTIVE, floorNumber)) {
+            throw new RoomNotFoundException();
+        }
         FurnitureType furnitureType = furnitureTypeRepository.findById(furnitureTypeId)
                 .orElseThrow(FurnitureTypeNotFoundException::new);
         requireLinkAllowedForFurniture(hasLink, furnitureType);
-        requireFurnitureSelected(memberId, furnitureType);
+        requireFurnitureSelected(memberId, furnitureType, floorNumber);
         requireWithinDailyLimit(memberId, furnitureType, recordedOn);
         return furnitureType;
     }
@@ -266,16 +282,20 @@ public class ItemService {
     }
 
     // 그날 기록한 아이템. 가구가 방에 켜져 있는지는 보지 않는다(방에서 뺀 뒤에도 기록은 볼 수 있다)
-    public List<ItemResponse> getByDate(Long memberId, Long furnitureTypeId, LocalDate date) {
+    public List<ItemResponse> getByDate(Long memberId, Long furnitureTypeId, Integer floorNumber, LocalDate date) {
         requireFurnitureType(furnitureTypeId);
-        List<Item> items = itemRepository.findOwnerItemsByDate(memberId, furnitureTypeId, date);
+        List<Item> items = itemRepository.findOwnerItemsByDate(
+                memberId, furnitureTypeId, recordFilterFloorNumber(furnitureTypeId, floorNumber), date);
         return toResponses(items);
     }
 
-    public List<ItemCalendarDayResponse> getCalendar(Long memberId, Long furnitureTypeId, YearMonth month) {
+    public List<ItemCalendarDayResponse> getCalendar(
+            Long memberId, Long furnitureTypeId, Integer floorNumber, YearMonth month
+    ) {
         requireFurnitureType(furnitureTypeId);
         List<Item> items = itemRepository.findOwnerItemsByDateRange(
-                memberId, furnitureTypeId, month.atDay(1), month.atEndOfMonth());
+                memberId, furnitureTypeId, recordFilterFloorNumber(furnitureTypeId, floorNumber),
+                month.atDay(1), month.atEndOfMonth());
         Map<LocalDate, List<Item>> itemsByDate = new LinkedHashMap<>();
         for (Item item : items) {
             itemsByDate.computeIfAbsent(item.getRecordedOn(), date -> new ArrayList<>()).add(item);
@@ -381,12 +401,12 @@ public class ItemService {
     }
 
     // 방에 켜진 가구에 기록한다. 박스를 방에 둘 때 이 예외를 지운다
-    private void requireFurnitureSelected(Long memberId, FurnitureType furnitureType) {
+    private void requireFurnitureSelected(Long memberId, FurnitureType furnitureType, int floorNumber) {
         if (FurnitureType.BOX_CODE.equals(furnitureType.getCode())) {
             return;
         }
-        if (!roomFurnitureRepository.existsActiveByOwnerIdAndFurnitureTypeId(
-                memberId, RoomStatus.ACTIVE, furnitureType.getId())) {
+        if (!roomFurnitureRepository.existsActiveByOwnerIdAndFloorNumberAndFurnitureTypeId(
+                memberId, RoomStatus.ACTIVE, floorNumber, furnitureType.getId())) {
             ItemRecordHandler handler = handlers.get(furnitureType.getCode());
             throw handler == null ? new ItemFurnitureNotSelectedException() : handler.furnitureNotSelected();
         }
@@ -408,9 +428,9 @@ public class ItemService {
                 .orElseThrow(ItemNotFoundException::new);
     }
 
-    private void requireActiveFurniture(Long ownerId, Long furnitureTypeId) {
-        if (roomFurnitureRepository.existsActiveByOwnerIdAndFurnitureTypeId(
-                ownerId, RoomStatus.ACTIVE, furnitureTypeId)) {
+    private void requireActiveFurniture(Long ownerId, Long furnitureTypeId, int floorNumber) {
+        if (roomFurnitureRepository.existsActiveByOwnerIdAndFloorNumberAndFurnitureTypeId(
+                ownerId, RoomStatus.ACTIVE, floorNumber, furnitureTypeId)) {
             return;
         }
         // 박스를 방에 둘 때 이 예외를 지운다
@@ -420,6 +440,13 @@ public class ItemService {
         if (!isBox) {
             throw new FurnitureTypeNotFoundException();
         }
+    }
+
+    private Integer recordFilterFloorNumber(Long furnitureTypeId, Integer floorNumber) {
+        if (floorNumber == null && furnitureTypeId != null) {
+            return FIRST_FLOOR_NUMBER;
+        }
+        return floorNumber;
     }
 
     private void requireFurnitureType(Long furnitureTypeId) {

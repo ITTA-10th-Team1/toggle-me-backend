@@ -68,7 +68,7 @@ class RoomServiceTest {
     private RoomFurnitureRepository roomFurnitureRepository;
 
     @Test
-    void 공개_설정을_지정해_방과_1층을_생성한다() {
+    void 공개_설정을_지정해_방과_두_층을_생성한다() {
         saveDefaultStyles();
         Member owner = saveMember();
 
@@ -79,10 +79,18 @@ class RoomServiceTest {
             assertThat(room.getVisibility()).isEqualTo(RoomVisibility.SOCIAL_OFF);
         });
         List<RoomFloor> floors = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId);
-        assertThat(floors).singleElement().satisfies(floor -> {
-            assertThat(floor.getFloorNumber()).isEqualTo(1);
-            assertThat(floor.getName()).isEqualTo("1층");
-        });
+        assertThat(floors).satisfiesExactly(
+                floor -> {
+                    assertThat(floor.getFloorNumber()).isEqualTo(1);
+                    assertThat(floor.getName()).isEqualTo("1층");
+                },
+                floor -> {
+                    assertThat(floor.getFloorNumber()).isEqualTo(2);
+                    assertThat(floor.getName()).isEqualTo("2층");
+                    assertThat(floor.getWallStyle().getId()).isEqualTo(floors.getFirst().getWallStyle().getId());
+                    assertThat(floor.getFloorStyle().getId()).isEqualTo(floors.getFirst().getFloorStyle().getId());
+                    assertThat(roomFurnitureRepository.findAllByFloorId(floor.getId())).isEmpty();
+                });
     }
 
     @Test

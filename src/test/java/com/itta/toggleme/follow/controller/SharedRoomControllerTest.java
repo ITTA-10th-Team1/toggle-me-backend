@@ -1,5 +1,6 @@
 package com.itta.toggleme.follow.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -17,11 +18,15 @@ import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
+import com.itta.toggleme.room.domain.RoomFloor;
+import com.itta.toggleme.room.domain.RoomFurniture;
 import com.itta.toggleme.room.domain.RoomStyle;
 import com.itta.toggleme.room.domain.RoomStyleType;
 import com.itta.toggleme.room.domain.RoomVisibility;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.FurnitureVariantRepository;
+import com.itta.toggleme.room.repository.RoomFloorRepository;
+import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import com.itta.toggleme.room.repository.RoomRepository;
 import com.itta.toggleme.room.repository.RoomStyleRepository;
 import com.itta.toggleme.room.service.RoomService;
@@ -58,6 +63,12 @@ class SharedRoomControllerTest {
 
     @Autowired
     private RoomRepository roomRepository;
+
+    @Autowired
+    private RoomFloorRepository roomFloorRepository;
+
+    @Autowired
+    private RoomFurnitureRepository roomFurnitureRepository;
 
     @Autowired
     private RoomStyleRepository roomStyleRepository;
@@ -104,6 +115,45 @@ class SharedRoomControllerTest {
                 .andExpect(jsonPath("$.wallStyleId").exists())
                 .andExpect(jsonPath("$.tags[0].furnitureTypeId").value(placedTypeIds.get(0)))
                 .andExpect(jsonPath("$.tags[0].name").value("빵"));
+    }
+
+    @Test
+    void 공유_방의_가구와_기록과_태그는_1층만_보여준다() throws Exception {
+        Long sharedTypeId = placedTypeIds.getFirst();
+        Long movedTypeId = placedTypeIds.get(1);
+        Long roomId = roomRepository.findFirstByOwnerIdOrderById(owner.getId()).orElseThrow().getId();
+        List<RoomFloor> floors = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId);
+        long firstFloorItem = record(sharedTypeId, "PUBLIC", "빵");
+        record(movedTypeId, "PUBLIC", "이전 기록");
+        roomFurnitureRepository.findAllByFloorId(floors.getFirst().getId()).stream()
+                .filter(item -> item.getVariant().getFurnitureType().getId().equals(movedTypeId))
+                .forEach(item -> item.customize(item.getVariant(), true));
+        for (Long typeId : List.of(sharedTypeId, movedTypeId)) {
+            FurnitureType type = furnitureTypeRepository.findById(typeId).orElseThrow();
+            FurnitureVariant variant = furnitureVariantRepository.save(
+                    FurnitureVariant.create(type, "2층 디자인", UUID.randomUUID().toString(), 1, 1));
+            roomFurnitureRepository.save(
+                    RoomFurniture.place(floors.getLast(), variant, type.getPlacement(), type.getRenderOrder()));
+        }
+        record(sharedTypeId, "PUBLIC", "커피", 2);
+        record(movedTypeId, "PUBLIC", "차", 2);
+
+        mockMvc.perform(get(roomPath()).header("Authorization", bearer(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.furniture.length()").value(3))
+                .andExpect(jsonPath("$.furniture[?(@.furnitureTypeId == " + movedTypeId + ")]").isEmpty())
+                .andExpect(jsonPath("$.tags[*].name", contains("빵")));
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/tags", roomId).header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", contains("빵")));
+        mockMvc.perform(get(itemsPath(sharedTypeId)).header("Authorization", bearer(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(firstFloorItem))
+                .andExpect(jsonPath("$[0].floorNumber").value(1));
+        mockMvc.perform(get(itemsPath(movedTypeId)).header("Authorization", bearer(viewer)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FURNITURE_TYPE_NOT_FOUND"));
     }
 
     @Test
@@ -175,13 +225,17 @@ class SharedRoomControllerTest {
     }
 
     private long record(Long furnitureTypeId, String visibility, String tag) throws Exception {
+        return record(furnitureTypeId, visibility, tag, null);
+    }
+
+    private long record(Long furnitureTypeId, String visibility, String tag, Integer floorNumber) throws Exception {
         String key = "images/" + owner.getId() + "/" + UUID.randomUUID() + ".jpg";
         String body = mockMvc.perform(post("/api/v1/items")
                         .header("Authorization", bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"imageKey":"%s","furnitureTypeId":%d,"visibility":"%s","tags":["%s"]}
-                                """.formatted(key, furnitureTypeId, visibility, tag)))
+                                {"imageKey":"%s","furnitureTypeId":%d,"visibility":"%s","tags":["%s"],"floorNumber":%s}
+                                """.formatted(key, furnitureTypeId, visibility, tag, floorNumber)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.id")).longValue();

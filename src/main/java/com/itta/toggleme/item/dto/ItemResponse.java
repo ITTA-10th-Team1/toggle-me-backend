@@ -9,6 +9,7 @@ import java.util.List;
 public record ItemResponse(
         Long id,
         Long furnitureTypeId,
+        int floorNumber,
         LocalDate recordedOn,
         String imageUrl,
         String linkUrl,
@@ -27,6 +28,7 @@ public record ItemResponse(
         return new ItemResponse(
                 item.getId(),
                 item.getFurnitureType().getId(),
+                item.getFloorNumber(),
                 item.getRecordedOn(),
                 imageUrl,
                 item.getLinkUrl(),
@@ -41,7 +43,7 @@ public record ItemResponse(
     }
 
     public ItemResponse withAnalysisId(Long analysisId) {
-        return new ItemResponse(id, furnitureTypeId, recordedOn, imageUrl, linkUrl, extraLinks,
+        return new ItemResponse(id, furnitureTypeId, floorNumber, recordedOn, imageUrl, linkUrl, extraLinks,
                 linkTitle, memo, visibility, tags, createdAt, analysisId);
     }
 }

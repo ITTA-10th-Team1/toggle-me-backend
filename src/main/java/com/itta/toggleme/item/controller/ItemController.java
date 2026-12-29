@@ -45,7 +45,9 @@ public class ItemController {
     private final ItemRecommendationService itemRecommendationService;
 
     @Operation(summary = "아이템 기록 저장 (사진 필수, 태그 0~3개)",
-            description = "TV에는 유튜브 영상으로 대표 링크 1개와 추가 링크 최대 10개를 선택해 붙일 수 있다. "
+            description = "floorNumber를 생략하면 1층에 기록합니다. 다른 층은 내 활성 방에 있어야 합니다. "
+                    + "박스 외에는 해당 층에 켜진 가구에만 기록할 수 있습니다. "
+                    + "TV에는 유튜브 영상으로 대표 링크 1개와 추가 링크 최대 10개를 선택해 붙일 수 있다. "
                     + "추가 링크마다 메모를 넣을 수 있다. 연령 제한 유튜브 영상은 400 ITEM_LINK_AGE_RESTRICTED를 반환한다.")
     @PostMapping
     public ResponseEntity<ItemResponse> create(
@@ -67,30 +69,34 @@ public class ItemController {
     }
 
     @Operation(summary = "내 하루 기록 조회 (date=YYYY-MM-DD)",
-            description = "furnitureTypeId를 보내면 해당 가구만, 생략하면 방에서 뺀 가구를 포함해 모든 가구의 기록을 조회합니다.")
+            description = "floorNumber를 보내면 해당 층만 조회합니다. 층을 생략하면 가구 지정 시 1층, "
+                    + "가구 미지정 시 모든 층을 조회합니다. 방에서 뺀 가구의 기록도 포함합니다.")
     @GetMapping
     public ResponseEntity<List<ItemResponse>> getByDate(
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) Long furnitureTypeId,
+            @RequestParam(required = false) Integer floorNumber,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
-        return ResponseEntity.ok(itemService.getByDate(memberId(jwt), furnitureTypeId, date));
+        return ResponseEntity.ok(itemService.getByDate(memberId(jwt), furnitureTypeId, floorNumber, date));
     }
 
     @Operation(summary = "내 월간 달력 (month=YYYY-MM)",
-            description = "기록이 있는 날짜의 개수와 첫 사진을 반환합니다. "
-                    + "furnitureTypeId를 보내면 해당 가구만, 생략하면 방에서 뺀 가구를 포함해 모든 가구를 조회합니다.")
+            description = "날짜별 기록 수와 첫 사진을 반환합니다. "
+                    + "floorNumber를 보내면 해당 층만 조회합니다. 층을 생략하면 가구 지정 시 1층, "
+                    + "가구 미지정 시 모든 층을 조회합니다. 방에서 뺀 가구의 기록도 포함합니다.")
     @GetMapping("/calendar")
     public ResponseEntity<List<ItemCalendarDayResponse>> getCalendar(
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) Long furnitureTypeId,
+            @RequestParam(required = false) Integer floorNumber,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month
     ) {
-        return ResponseEntity.ok(itemService.getCalendar(memberId(jwt), furnitureTypeId, month));
+        return ResponseEntity.ok(itemService.getCalendar(memberId(jwt), furnitureTypeId, floorNumber, month));
     }
 
     @Operation(summary = "내 월간 기록 요약 (month=YYYY-MM)",
-            description = "모든 가구의 기록 수, 가장 많이 기록한 가구, 가장 많이 사용한 태그 최대 3개를 반환합니다.")
+            description = "모든 층의 기록 수, 가장 많이 기록한 가구, 가장 많이 사용한 태그 최대 3개를 반환합니다.")
     @GetMapping("/calendar/summary")
     public ResponseEntity<ItemCalendarSummaryResponse> getCalendarSummary(
             @AuthenticationPrincipal Jwt jwt,
@@ -99,7 +105,7 @@ public class ItemController {
         return ResponseEntity.ok(itemService.getCalendarSummary(memberId(jwt), month));
     }
 
-    @Operation(summary = "내 기록 전체 조회 (모든 가구·모든 날짜, 20개씩. sort=LATEST|OLDEST, 다음 쪽은 마지막 id를 cursor로)")
+    @Operation(summary = "내 기록 전체 조회 (모든 층·모든 가구·모든 날짜, 20개씩. sort=LATEST|OLDEST, 다음 쪽은 마지막 id를 cursor로)")
     @GetMapping("/all")
     public ResponseEntity<List<ItemResponse>> getAll(
             @AuthenticationPrincipal Jwt jwt,
@@ -109,15 +115,17 @@ public class ItemController {
         return ResponseEntity.ok(itemService.getAll(memberId(jwt), sort, cursor));
     }
 
-    @Operation(summary = "가구별 피드 (내 기록 20개씩. sort=LATEST|OLDEST, 다음 쪽은 마지막 id를 cursor로)")
+    @Operation(summary = "가구별 피드 (내 기록 20개씩. sort=LATEST|OLDEST, 다음 쪽은 마지막 id를 cursor로)",
+            description = "floorNumber를 생략하면 1층을 조회합니다. 박스 외에는 해당 층에 켜진 가구만 조회할 수 있습니다.")
     @GetMapping("/feed")
     public ResponseEntity<List<ItemResponse>> getFeed(
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam Long furnitureTypeId,
+            @RequestParam(defaultValue = "1") int floorNumber,
             @RequestParam(defaultValue = "LATEST") ItemSort sort,
             @RequestParam(required = false) Long cursor
     ) {
-        return ResponseEntity.ok(itemService.getFeed(memberId(jwt), furnitureTypeId, sort, cursor));
+        return ResponseEntity.ok(itemService.getFeed(memberId(jwt), furnitureTypeId, floorNumber, sort, cursor));
     }
 
     @Operation(summary = "기록 상세 조회 (본인 기록)",
