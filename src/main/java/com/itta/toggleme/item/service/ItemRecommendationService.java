@@ -13,6 +13,7 @@ import com.itta.toggleme.item.dto.ShoppingRecommendationResponse;
 import com.itta.toggleme.item.exception.ItemRecommendationFailedException;
 import com.itta.toggleme.item.exception.ItemRecommendationTagRequiredException;
 import com.itta.toggleme.item.exception.ItemRecommendationUnsupportedException;
+import com.itta.toggleme.member.service.ConsentService;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -61,8 +62,10 @@ public class ItemRecommendationService {
     private final NaverImageClient naverImageClient;
     private final KakaoBookClient kakaoBookClient;
     private final ItemRecommendationLimiter limiter;
+    private final ConsentService consentService;
 
     public List<RecommendationResponse> recommend(Long memberId, Long itemId) {
+        consentService.requireAiPhoto(memberId);
         ItemRecommendationSource source = itemService.getRecommendationSource(memberId, itemId);
         String code = source.furnitureCode();
         // TV는 링크로 기록한 것을 뺀다(사진 기록만)

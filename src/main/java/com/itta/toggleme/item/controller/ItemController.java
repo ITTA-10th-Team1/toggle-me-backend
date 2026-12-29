@@ -131,7 +131,8 @@ public class ItemController {
     @Operation(summary = "기록 추천 (저장 안 함, 회원당 하루 10회)",
             description = "냉장고: 비슷한 음식 name·imageUrl / 책장: 책 title·authors·thumbnail·url / 거울: 쇼핑 검색어 query(링크는 앱이 만든다) / "
                     + "TV: 비슷한 작품 title·imageUrl(포스터, 사진으로 기록한 것만) / 화장대: 화장품 name·imageUrl. "
-                    + "상자와 링크만 기록한 TV는 400 ITEM_RECOMMENDATION_UNSUPPORTED")
+                    + "상자와 링크만 기록한 TV는 400 ITEM_RECOMMENDATION_UNSUPPORTED. "
+                    + "AI 사진 분석 동의가 없으면 403 AI_CONSENT_REQUIRED")
     @PostMapping("/{itemId}/recommendations")
     public ResponseEntity<List<RecommendationResponse>> recommend(
             @AuthenticationPrincipal Jwt jwt,
