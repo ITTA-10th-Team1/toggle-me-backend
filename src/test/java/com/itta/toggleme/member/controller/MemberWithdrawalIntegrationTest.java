@@ -167,8 +167,10 @@ class MemberWithdrawalIntegrationTest {
         member.updateProfile("member_" + randomSuffix(), "토글러");
         ConsentFixtures.agreeRequired(consentService, member.getId());
         memberService.completeOnboarding(member.getId());
-        Item item = itemRepository.save(Item.record(member, furnitureTypeRepository.findByCode("fridge").orElseThrow(),
-                LocalDate.now(), "images/" + member.getId() + "/a.jpg", "메모", ItemVisibility.PUBLIC));
+        Item item = Item.record(member, furnitureTypeRepository.findByCode("fridge").orElseThrow(),
+                LocalDate.now(), "images/" + member.getId() + "/a.jpg", "메모", ItemVisibility.PUBLIC);
+        item.recordOnFloor(2);
+        itemRepository.save(item);
         itemTagRepository.save(ItemTag.of(item, "비빔밥", 0));
         imageAnalysisRepository.save(ImageAnalysis.request(member, "images/" + member.getId() + "/a.jpg", null));
         followRepository.insertIfAbsent(member.getId(), other.getId());
@@ -179,12 +181,17 @@ class MemberWithdrawalIntegrationTest {
                 Instant.now().plusSeconds(60)));
         Long roomId = jdbcTemplate.queryForObject("select id from room where owner_id = ?", Long.class,
                 member.getId());
-        List<Long> floorIds = jdbcTemplate.queryForList("select id from room_floor where room_id = ?", Long.class,
-                roomId);
-        assertThat(floorIds.size()).isPositive();
-        assertThat(floorIds.stream()
-                .mapToLong(id -> count("select count(*) from room_furniture where floor_id = ?", id))
-                .sum()).isPositive();
+        List<Long> floorIds = jdbcTemplate.queryForList(
+                "select id from room_floor where room_id = ? order by floor_number", Long.class, roomId);
+        assertThat(floorIds).hasSize(2);
+        assertThat(jdbcTemplate.update("""
+                update room_furniture set floor_id = ? where floor_id = ? and variant_id in (
+                    select variant.id from furniture_variant variant
+                    join furniture_type type on type.id = variant.furniture_type_id where type.code = 'fridge'
+                )
+                """, floorIds.getLast(), floorIds.getFirst())).isOne();
+        assertThat(count("select count(*) from room_furniture where floor_id = ?", floorIds.getFirst())).isPositive();
+        assertThat(count("select count(*) from room_furniture where floor_id = ?", floorIds.getLast())).isOne();
 
         commitFixtures();
         mockMvc.perform(withdraw(member, "{\"password\":\"" + PASSWORD + "\"}"))

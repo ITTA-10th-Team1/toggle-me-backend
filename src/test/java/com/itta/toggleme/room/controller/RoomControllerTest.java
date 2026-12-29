@@ -1,5 +1,6 @@
 package com.itta.toggleme.room.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -113,8 +114,60 @@ class RoomControllerTest {
     void 방의_층_목록을_조회한다() throws Exception {
         mockMvc.perform(get("/api/v1/rooms/{roomId}/floors", roomId).header("Authorization", bearer(owner)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].floorNumber").value(1));
+                .andExpect(jsonPath("$[*].floorNumber", contains(1, 2)))
+                .andExpect(jsonPath("$[1].name").value("2층"));
+
+        Long secondFloorId = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getLast().getId();
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, secondFloorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].hidden", contains(true, true, true, true, true)));
+    }
+
+    @Test
+    void 켜진_디자인은_방마다_한_층에만_놓을_수_있다() throws Exception {
+        Long secondFloorId = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getLast().getId();
+        Long originalDesign = furnitureVariants.getFirst().getId();
+        Long alternateDesign = furnitureVariantRepository.save(
+                FurnitureVariant.create(furnitureTypes.getFirst(), "두 번째 디자인", uniqueCode(), 1, 1)).getId();
+        roomService.createDefaultRoom(saveMember(), List.of(originalDesign), RoomVisibility.SOCIAL_ON);
+
+        saveFirstFurniture(false, ",\"position\":{\"x\":2.0,\"y\":0,\"z\":0}");
+        String allHidden = validFurnitureJson().replace("\"hidden\":false", "\"hidden\":true");
+        String hiddenOriginal = "\"variantId\":" + originalDesign + ",\"hidden\":true";
+        saveFurniture(secondFloorId, allHidden).andExpect(status().isOk());
+        saveFirstFurniture(false, "");
+
+        saveFurniture(secondFloorId, allHidden.replace(hiddenOriginal,
+                "\"variantId\":" + originalDesign + ",\"hidden\":false,\"position\":{\"x\":8.0,\"y\":0,\"z\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("FURNITURE_DESIGN_ALREADY_PLACED"))
+                .andExpect(jsonPath("$.message").value("다른 층에 이미 놓은 디자인이에요."));
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, secondFloorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$[*].hidden", contains(true, true, true, true, true)))
+                .andExpect(jsonPath("$[0].variantId").value(originalDesign))
+                .andExpect(jsonPath("$[0].position.x").value(1.0));
+
+        String secondFloorFurniture = allHidden.replace(hiddenOriginal,
+                "\"variantId\":" + alternateDesign + ",\"hidden\":false");
+        saveFurniture(secondFloorId, secondFloorFurniture)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].variantId").value(alternateDesign))
+                .andExpect(jsonPath("$[0].hidden").value(false));
+        saveFurniture(floorId, validFurnitureJson().replace(
+                "\"variantId\":" + originalDesign + ",", "\"variantId\":" + alternateDesign + ","))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$[0].variantId").value(originalDesign))
+                .andExpect(jsonPath("$[0].hidden").value(false))
+                .andExpect(jsonPath("$[0].position.x").value(2.0));
+
+        saveFurniture(floorId, furnitureJsonWithFirst(true, "").replace(
+                "\"variantId\":" + originalDesign + ",", "\"variantId\":" + alternateDesign + ","))
+                .andExpect(status().isOk());
+        saveFurniture(secondFloorId, secondFloorFurniture).andExpect(status().isOk());
     }
 
     @Test
@@ -427,11 +480,14 @@ class RoomControllerTest {
             + ",\"rotationQuaternion\":{\"x\":0,\"y\":0.7071,\"z\":0,\"w\":0.7071}";
 
     private ResultActions saveFirstFurniture(boolean hidden, String placement) throws Exception {
-        return mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floorId)
-                        .header("Authorization", bearer(owner))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(furnitureJsonWithFirst(hidden, placement)))
-                .andExpect(status().isOk());
+        return saveFurniture(floorId, furnitureJsonWithFirst(hidden, placement)).andExpect(status().isOk());
+    }
+
+    private ResultActions saveFurniture(Long targetFloorId, String body) throws Exception {
+        return mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, targetFloorId)
+                .header("Authorization", bearer(owner))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private String furnitureJsonWithFirst(boolean hidden, String placement) {

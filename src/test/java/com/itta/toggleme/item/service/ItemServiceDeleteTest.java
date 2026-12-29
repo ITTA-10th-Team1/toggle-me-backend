@@ -20,6 +20,7 @@ import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.member.service.ConsentService;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
+import com.itta.toggleme.room.repository.RoomFloorRepository;
 import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,7 @@ class ItemServiceDeleteTest {
             mock(ItemTagRepository.class),
             memberRepository,
             mock(FurnitureTypeRepository.class),
+            mock(RoomFloorRepository.class),
             mock(RoomFurnitureRepository.class),
             imageService,
             new ImageCleanupService(memberRepository, itemRepository, imageService, transactionManager),

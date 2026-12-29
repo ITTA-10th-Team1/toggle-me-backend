@@ -36,11 +36,15 @@ import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
 import com.itta.toggleme.room.domain.RoomFurniture;
+import com.itta.toggleme.room.domain.RoomFloor;
+import com.itta.toggleme.room.domain.RoomFurniture;
 import com.itta.toggleme.room.domain.RoomStyle;
 import com.itta.toggleme.room.domain.RoomStyleType;
 import com.itta.toggleme.room.domain.RoomVisibility;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.FurnitureVariantRepository;
+import com.itta.toggleme.room.repository.RoomFloorRepository;
+import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import com.itta.toggleme.room.repository.RoomStyleRepository;
 import com.itta.toggleme.room.service.RoomService;
 import java.time.LocalDate;
@@ -96,6 +100,12 @@ class ItemControllerTest {
     private RoomService roomService;
 
     @Autowired
+    private RoomFloorRepository roomFloorRepository;
+
+    @Autowired
+    private RoomFurnitureRepository roomFurnitureRepository;
+
+    @Autowired
     private ItemRepository itemRepository;
 
     @Autowired
@@ -139,9 +149,54 @@ class ItemControllerTest {
         create(member, key, placedTypeIds.get(1), null)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.furnitureTypeId").value(placedTypeIds.get(1)))
+                .andExpect(jsonPath("$.floorNumber").value(1))
                 .andExpect(jsonPath("$.recordedOn").value(TODAY.toString()))
                 .andExpect(jsonPath("$.imageUrl").value("https://view/" + key))
                 .andExpect(jsonPath("$.visibility").value("PUBLIC"));
+    }
+
+    @Test
+    void 기록은_가구를_켜_둔_층에만_저장하고_수정으로_층을_바꾸지_않는다() throws Exception {
+        Member member = saveMemberWithRoom(false);
+        Long firstFloorTypeId = placedTypeIds.get(1);
+        Long secondFloorTypeId = notPlacedTypeId;
+        placeOnSecondFloor(member, secondFloorTypeId);
+
+        createOnFloor(member, firstFloorTypeId, 3)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+        createOnFloor(member, firstFloorTypeId, 2)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ITEM_FURNITURE_NOT_SELECTED"));
+        create(member, imageKey(member), secondFloorTypeId, null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ITEM_FURNITURE_NOT_SELECTED"));
+
+        String body = createOnFloor(member, secondFloorTypeId, 2)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.floorNumber").value(2))
+                .andReturn().getResponse().getContentAsString();
+        long itemId = ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.id")).longValue();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(itemRepository.findById(itemId).orElseThrow().getFloorNumber()).isEqualTo(2);
+
+        update(member, itemId, "{\"floorNumber\":1,\"memo\":\"수정\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memo").value("수정"))
+                .andExpect(jsonPath("$.floorNumber").value(2));
+        mockMvc.perform(get("/api/v1/items/{id}", itemId).header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.floorNumber").value(2));
+
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", secondFloorTypeId.toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FURNITURE_TYPE_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", firstFloorTypeId.toString()).param("floorNumber", "2"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FURNITURE_TYPE_NOT_FOUND"));
     }
 
     @Test
@@ -173,7 +228,7 @@ class ItemControllerTest {
         entityManager.flush();
         entityManager.clear();
         assertThat(itemRepository.findOwnerItemsByDate(
-                member.getId(), placedTypeIds.get(1), TODAY))
+                member.getId(), placedTypeIds.get(1), 1, TODAY))
                 .singleElement().extracting(Item::getVisibility).isEqualTo(ItemVisibility.PUBLIC);
     }
 
@@ -237,6 +292,23 @@ class ItemControllerTest {
 
         create(member, imageKey(member), fridgeTypeId, null).andExpect(status().isCreated());
         create(other, imageKey(other), fridgeTypeId, null).andExpect(status().isCreated());
+    }
+
+    @Test
+    void 냉장고_하루_10장_제한은_두_층의_기록을_합쳐_센다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        placeOnSecondFloor(member, fridgeTypeId);
+        for (int i = 0; i < 5; i++) {
+            saveItem(member, TODAY);
+            saveItem(member, TODAY).recordOnFloor(2);
+        }
+
+        createOnFloor(member, fridgeTypeId, 2)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
+        create(member, imageKey(member), fridgeTypeId, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ITEM_DAILY_LIMIT_EXCEEDED"));
     }
 
     @Test
@@ -380,6 +452,95 @@ class ItemControllerTest {
     }
 
     @Test
+    void 가구_피드는_층을_생략하면_1층이고_두_정렬과_커서_모두_층을_구분한다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        placeOnSecondFloor(member, fridgeTypeId);
+        Item firstFloorOldest = saveItem(member, TODAY);
+        Item secondFloorOldest = saveItem(member, TODAY);
+        secondFloorOldest.recordOnFloor(2);
+        Item firstFloorLatest = saveItem(member, TODAY);
+        Item secondFloorLatest = saveItem(member, TODAY);
+        secondFloorLatest.recordOnFloor(2);
+
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", fridgeTypeId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(firstFloorLatest.getId().intValue(),
+                        firstFloorOldest.getId().intValue())))
+                .andExpect(jsonPath("$[*].floorNumber", contains(1, 1)));
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", fridgeTypeId.toString()).param("sort", "OLDEST"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(firstFloorOldest.getId().intValue(),
+                        firstFloorLatest.getId().intValue())));
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", fridgeTypeId.toString()).param("floorNumber", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(secondFloorLatest.getId().intValue(),
+                        secondFloorOldest.getId().intValue())))
+                .andExpect(jsonPath("$[*].floorNumber", contains(2, 2)));
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", fridgeTypeId.toString()).param("floorNumber", "2")
+                        .param("sort", "OLDEST"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(secondFloorOldest.getId().intValue(),
+                        secondFloorLatest.getId().intValue())));
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer(member))
+                        .param("furnitureTypeId", fridgeTypeId.toString()).param("floorNumber", "2")
+                        .param("sort", "OLDEST").param("cursor", secondFloorOldest.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(secondFloorLatest.getId().intValue())));
+    }
+
+    @Test
+    void 하루_기록과_달력은_층별로_보고_무드캘린더와_월_요약은_모든_층을_센다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        LocalDate date = LocalDate.of(2024, 2, 15);
+        saveItem(member, date);
+        saveItem(member, date).recordOnFloor(2);
+        saveItem(member, date).recordOnFloor(2);
+        saveItem(member, placedTypeIds.get(1), date, ItemVisibility.PUBLIC).recordOnFloor(2);
+
+        mockMvc.perform(get("/api/v1/items").header("Authorization", bearer(member))
+                        .param("date", "2024-02-15").param("furnitureTypeId", fridgeTypeId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].floorNumber", contains(1)));
+        mockMvc.perform(get("/api/v1/items").header("Authorization", bearer(member))
+                        .param("date", "2024-02-15").param("furnitureTypeId", fridgeTypeId.toString())
+                        .param("floorNumber", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].floorNumber", contains(2, 2)));
+        mockMvc.perform(get("/api/v1/items").header("Authorization", bearer(member)).param("date", "2024-02-15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].floorNumber", contains(1, 2, 2, 2)));
+        mockMvc.perform(get("/api/v1/items").header("Authorization", bearer(member))
+                        .param("date", "2024-02-15").param("floorNumber", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].floorNumber", contains(2, 2, 2)));
+
+        mockMvc.perform(get("/api/v1/items/calendar").header("Authorization", bearer(member))
+                        .param("month", "2024-02").param("furnitureTypeId", fridgeTypeId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].count", contains(1)));
+        mockMvc.perform(get("/api/v1/items/calendar").header("Authorization", bearer(member))
+                        .param("month", "2024-02").param("furnitureTypeId", fridgeTypeId.toString())
+                        .param("floorNumber", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].count", contains(2)));
+        calendar(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].count", contains(4)));
+        mockMvc.perform(get("/api/v1/items/calendar").header("Authorization", bearer(member))
+                        .param("month", "2024-02").param("floorNumber", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].count", contains(3)));
+        calendarSummary(member, "2024-02")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(4))
+                .andExpect(jsonPath("$.topFurniture.furnitureTypeId").value(fridgeTypeId));
+    }
+
+    @Test
     void 내_기록_전체를_모든_가구와_날짜에서_최신순과_오래된_순으로_조회한다() throws Exception {
         Member me = saveMemberWithRoom(true);
         Member other = saveMemberWithRoom(true);
@@ -388,12 +549,14 @@ class ItemControllerTest {
         Item hidden = itemRepository.save(Item.record(me, otherType, TODAY.minusDays(1), imageKey(me), null,
                 ItemVisibility.PRIVATE));
         Item latest = saveItem(me, TODAY);
+        latest.recordOnFloor(2);
         saveItem(other, TODAY);
 
         mockMvc.perform(get("/api/v1/items/all").header("Authorization", bearer(me)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].id").value(latest.getId()))
+                .andExpect(jsonPath("$[0].floorNumber").value(2))
                 .andExpect(jsonPath("$[1].id").value(hidden.getId()))
                 .andExpect(jsonPath("$[2].id").value(oldest.getId()));
         mockMvc.perform(get("/api/v1/items/all").header("Authorization", bearer(me)).param("sort", "OLDEST"))
@@ -970,6 +1133,23 @@ class ItemControllerTest {
         }
         roomService.createDefaultRoom(member, variantIds, RoomVisibility.SOCIAL_ON);
         return member;
+    }
+
+    private void placeOnSecondFloor(Member member, Long furnitureTypeId) {
+        Long roomId = roomService.getMyRooms(member.getId()).getFirst().id();
+        RoomFloor floor = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getLast();
+        FurnitureType type = furnitureTypeRepository.findById(furnitureTypeId).orElseThrow();
+        FurnitureVariant variant = furnitureVariantRepository.save(
+                FurnitureVariant.create(type, "2층 디자인", UUID.randomUUID().toString(), 1, 1));
+        roomFurnitureRepository.save(RoomFurniture.place(floor, variant, type.getPlacement(), type.getRenderOrder()));
+    }
+
+    private ResultActions createOnFloor(Member member, Long furnitureTypeId, int floorNumber) throws Exception {
+        return mockMvc.perform(post("/api/v1/items").header("Authorization", bearer(member))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"imageKey":"%s","furnitureTypeId":%d,"floorNumber":%d}
+                        """.formatted(imageKey(member), furnitureTypeId, floorNumber)));
     }
 
     private String bearer(Member member) {

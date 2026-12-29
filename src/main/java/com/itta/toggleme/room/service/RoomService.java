@@ -17,6 +17,7 @@ import com.itta.toggleme.room.dto.RoomFurnitureResponse;
 import com.itta.toggleme.room.dto.RoomFurnitureUpdateRequest;
 import com.itta.toggleme.room.dto.RoomResponse;
 import com.itta.toggleme.room.dto.SharedRoomResponse;
+import com.itta.toggleme.room.exception.FurnitureDesignAlreadyPlacedException;
 import com.itta.toggleme.room.exception.FurniturePlacementNotConfiguredException;
 import com.itta.toggleme.room.exception.FurnitureVariantNotFoundException;
 import com.itta.toggleme.room.exception.InvalidFurniturePlacementException;
@@ -68,7 +69,7 @@ public class RoomService {
         List<FurnitureVariant> variants = findSelectedVariants(furnitureVariantIds);
         return roomRepository.findFirstByOwnerIdOrderById(owner.getId())
                 .map(Room::getId)
-                .orElseGet(() -> createRoomWithFirstFloor(owner, variants, visibility));
+                .orElseGet(() -> createRoomWithFloors(owner, variants, visibility));
     }
 
     // 온보딩은 가구를 고르지 않는다. 켜진 가구마다 첫 디자인으로 공개 방을 만들고, 빼기는 방 편집에서 한다
@@ -105,7 +106,7 @@ public class RoomService {
         Room room = roomRepository.findFirstByOwnerIdOrderById(ownerId)
                 .filter(found -> found.getStatus() == RoomStatus.ACTIVE)
                 .orElseThrow(RoomNotFoundException::new);
-        // MVP는 1층뿐이다
+        // 공유 방은 1층만 보여준다
         RoomFloor floor = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(room.getId()).getFirst();
         List<RoomFurnitureResponse> furniture = furnitureResponses(
                 findActiveFurnitureTypes(), roomFurnitureRepository.findAllByFloorId(floor.getId())).stream()
@@ -142,6 +143,15 @@ public class RoomService {
         Map<Long, RoomFurnitureUpdateRequest.Item> itemsByType = validateSelection(types, request.furniture());
         Map<Long, FurnitureVariant> variantsById = findRequestedVariants(request.furniture());
         validateVariantTypes(request.furniture(), variantsById);
+        Set<Long> visibleVariantIds = request.furniture().stream()
+                .filter(item -> !item.hidden())
+                .map(RoomFurnitureUpdateRequest.Item::variantId)
+                .collect(Collectors.toSet());
+        if (!visibleVariantIds.isEmpty()
+                && roomFurnitureRepository.existsActiveDesignOnOtherFloor(
+                        room.getId(), floor.getId(), visibleVariantIds)) {
+            throw new FurnitureDesignAlreadyPlacedException();
+        }
 
         Map<Long, RoomFurniture> furnitureByType = furnitureByType(
                 roomFurnitureRepository.findAllByFloorId(floor.getId())
@@ -187,7 +197,7 @@ public class RoomService {
         return RoomResponse.from(room);
     }
 
-    private Long createRoomWithFirstFloor(
+    private Long createRoomWithFloors(
             Member owner,
             List<FurnitureVariant> variants,
             RoomVisibility visibility
@@ -199,6 +209,7 @@ public class RoomService {
         RoomFloor floor = roomFloorRepository.save(
                 RoomFloor.create(room, wallStyle, floorStyle, FIRST_FLOOR_NUMBER, DEFAULT_FLOOR_NAME)
         );
+        roomFloorRepository.save(RoomFloor.create(room, wallStyle, floorStyle, 2, "2층"));
         roomFurnitureRepository.saveAll(variants.stream()
                 .map(variant -> placeFurniture(floor, variant))
                 .toList());

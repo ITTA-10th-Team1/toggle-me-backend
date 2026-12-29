@@ -41,6 +41,9 @@ public class Item extends BaseTimeEntity {
     @JoinColumn(name = "furniture_type_id", nullable = false)
     private FurnitureType furnitureType;
 
+    @Column(name = "floor_number", nullable = false)
+    private int floorNumber = 1;
+
     @Column(name = "recorded_on", nullable = false)
     private LocalDate recordedOn;
 
@@ -102,6 +105,10 @@ public class Item extends BaseTimeEntity {
             ItemVisibility visibility
     ) {
         return new Item(member, furnitureType, recordedOn, imageKey, memo, visibility);
+    }
+
+    public void recordOnFloor(int floorNumber) {
+        this.floorNumber = floorNumber;
     }
 
     public static Item recordLink(

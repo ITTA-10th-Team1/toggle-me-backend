@@ -46,7 +46,7 @@ public class RoomController {
     }
 
     // 가구별 대표 태그. 규칙은 RoomTagService
-    @Operation(summary = "방 태그 조회 (가구별 대표 태그, 공개 아이템만)")
+    @Operation(summary = "방 태그 조회 (1층에 켜진 가구별 공개 1층 기록의 대표 태그)")
     @GetMapping("/{roomId}/tags")
     public ResponseEntity<List<RoomTagResponse>> getTags(@AuthenticationPrincipal Jwt jwt, @PathVariable Long roomId) {
         return ResponseEntity.ok(roomTagService.getMyRoomTags(memberId(jwt), roomId));
@@ -73,7 +73,8 @@ public class RoomController {
 
     @Operation(
             summary = "방 가구 커스터마이징 저장 (디자인·숨김·위치·회전)",
-            description = "position과 rotationQuaternion은 선택이다. 보내지 않으면 저장된 값을 유지한다. 높이(y)를 바꾸거나 기울이는(Y축 외 회전) 값은 400이다. 크기는 바뀌지 않는다."
+            description = "position과 rotationQuaternion은 선택이다. 보내지 않으면 저장된 값을 유지한다. 높이(y)를 바꾸거나 기울이는(Y축 외 회전) 값은 400이다. 크기는 바뀌지 않는다. "
+                    + "다른 층에 켜진 디자인을 다시 켜면 409 FURNITURE_DESIGN_ALREADY_PLACED를 반환한다."
     )
     @PutMapping("/{roomId}/floors/{floorId}/furniture")
     public ResponseEntity<List<RoomFurnitureResponse>> updateFurniture(

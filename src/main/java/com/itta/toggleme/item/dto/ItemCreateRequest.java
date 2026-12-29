@@ -18,6 +18,7 @@ public record ItemCreateRequest(
 
         @NotNull(message = "가구 종류는 필수입니다.")
         Long furnitureTypeId,
+        Integer floorNumber,
 
         @Size(max = 200, message = "메모는 200자 이하로 입력해 주세요.")
         String memo,

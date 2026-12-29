@@ -95,6 +95,23 @@ class TasteProfileControllerTest {
     }
 
     @Test
+    void 취향_카드는_1층과_2층_기록을_합쳐_센다() throws Exception {
+        Member member = member();
+        for (int i = 0; i < 3; i++) {
+            saveItem(member, "추리");
+        }
+        itemRepository.findOwnerItemsByDate(member.getId(), null, null, TODAY).forEach(item -> item.recordOnFloor(2));
+        saveItem(member, "추리");
+        saveItem(member, "추리");
+
+        mockMvc.perform(get("/api/v1/members/me/taste-profile").header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eligible").value(true))
+                .andExpect(jsonPath("$.itemCount").value(5))
+                .andExpect(jsonPath("$.tags[0].count").value(5));
+    }
+
+    @Test
     void 유형명은_로그인해야_받을_수_있다() throws Exception {
         mockMvc.perform(post("/api/v1/members/me/taste-profile/summary"))
                 .andExpect(status().isUnauthorized());
