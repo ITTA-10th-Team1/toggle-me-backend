@@ -119,6 +119,15 @@ class LocalLoginIntegrationTest {
         loginFrom("203.0.113.11", loginId, PASSWORD).andExpect(status().isOk());
     }
 
+    @Test
+    void 맞는_비밀번호로는_5번을_넘게_로그인해도_막히지_않는다() throws Exception {
+        String loginId = signUpNewMember(PASSWORD).loginId();
+
+        for (int i = 0; i < 6; i++) {
+            loginFrom("203.0.113.20", loginId, PASSWORD).andExpect(status().isOk());
+        }
+    }
+
     private ResultActions loginFrom(String ip, String loginId, String password) throws Exception {
         return mockMvc.perform(post(LOGIN_URL)
                 .with(request -> {
