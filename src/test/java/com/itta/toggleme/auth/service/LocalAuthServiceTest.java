@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.itta.toggleme.auth.exception.LoginTooManyAttemptsException;
 import com.itta.toggleme.auth.dto.LoginResponse;
 import com.itta.toggleme.auth.dto.TokenResponse;
 import com.itta.toggleme.auth.exception.CredentialsInvalidException;
@@ -271,5 +272,15 @@ class LocalAuthServiceTest {
     private void givenAccount(Member member, String loginId, String passwordHash) {
         given(localAccountRepository.findWithMemberByLoginId(loginId))
                 .willReturn(Optional.of(LocalAccount.create(member, loginId, "user@example.com", null, passwordHash)));
+    }
+
+    @Test
+    void 시도_횟수를_넘으면_비밀번호를_확인하지_않는다() {
+        willThrow(new LoginTooManyAttemptsException())
+                .given(loginAttemptLimiter).acquire("chaeee22", "127.0.0.1");
+
+        assertThatThrownBy(() -> localAuthService.login("chaeee22", "password1", "127.0.0.1"))
+                .isInstanceOf(LoginTooManyAttemptsException.class);
+        verifyNoInteractions(passwordEncoder, tokenService);
     }
 }

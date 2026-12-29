@@ -71,6 +71,17 @@ class LoginAttemptLimiterTest {
         fail("me", "1.1.1.1", 5);
     }
 
+    @Test
+    void 막힌_아이디로_계속_시도해도_같은_IP의_다른_아이디는_막히지_않는다() {
+        fail("me", "1.1.1.1", 5);
+        for (int i = 0; i < LoginAttemptLimiter.IP_LIMIT; i++) {
+            assertThatThrownBy(() -> limiter.acquire("me", "1.1.1.1"))
+                    .isInstanceOf(LoginTooManyAttemptsException.class);
+        }
+
+        assertThatCode(() -> limiter.acquire("other", "1.1.1.1")).doesNotThrowAnyException();
+    }
+
     private void fail(String loginId, String ip, int times) {
         for (int i = 0; i < times; i++) {
             limiter.acquire(loginId, ip);

@@ -128,6 +128,20 @@ class LocalLoginIntegrationTest {
         }
     }
 
+    @Test
+    void 대문자나_악센트_글자로_바꿔_적어도_같은_계정의_시도로_센다() throws Exception {
+        String loginId = "m" + randomSuffix();
+        signUp(loginId, PASSWORD);
+        String upper = loginId.toUpperCase();
+        String accented = "ḿ" + loginId.substring(1);
+        for (String variant : new String[] {loginId, upper, accented, loginId, upper}) {
+            loginFrom("203.0.113.30", variant, "wrong-password1").andExpect(status().isUnauthorized());
+        }
+
+        loginFrom("203.0.113.30", accented, PASSWORD).andExpect(status().isTooManyRequests());
+        loginFrom("203.0.113.30", upper, PASSWORD).andExpect(status().isTooManyRequests());
+    }
+
     private ResultActions loginFrom(String ip, String loginId, String password) throws Exception {
         return mockMvc.perform(post(LOGIN_URL)
                 .with(request -> {
@@ -247,7 +261,11 @@ class LocalLoginIntegrationTest {
     }
 
     private Account signUpNewMember(String password) throws Exception {
-        Account account = new Account(randomLoginId(), "user-" + UUID.randomUUID() + "@example.com");
+        return signUp(randomLoginId(), password);
+    }
+
+    private Account signUp(String loginId, String password) throws Exception {
+        Account account = new Account(loginId, "user-" + UUID.randomUUID() + "@example.com");
         mockMvc.perform(post(SIGN_UP_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(("{\"loginId\":\"%s\",\"email\":\"%s\",\"emailVerificationToken\":\"%s\","

@@ -47,12 +47,22 @@ public class LoginAttemptLimiter {
         }
         // IP부터 본다. 막힌 IP가 아이디를 바꿔 가며 항목을 계속 늘리지 못한다
         increment(ipKey(ip), IP_LIMIT, now);
-        increment(accountKey(loginId, ip), ACCOUNT_LIMIT, now);
+        try {
+            increment(accountKey(loginId, ip), ACCOUNT_LIMIT, now);
+        } catch (LoginTooManyAttemptsException e) {
+            // 아이디 한도에서 막힌 요청은 IP에 세지 않는다. 같은 IP의 다른 사람까지 막히지 않게
+            release(ip);
+            throw e;
+        }
     }
 
     public void succeeded(String loginId, String ip) {
         attempts.remove(accountKey(loginId, ip));
         // 성공한 시도는 IP의 실패 횟수에서 뺀다. 그전의 실패는 남긴다
+        release(ip);
+    }
+
+    private void release(String ip) {
         attempts.computeIfPresent(ipKey(ip), (key, value) ->
                 value.count() <= 1 ? null : new Attempts(value.since(), value.count() - 1));
     }
