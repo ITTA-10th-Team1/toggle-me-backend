@@ -88,7 +88,9 @@ public class AuthController {
     }
 
     @Operation(summary = "웹에서 게스트에 카카오 계정 연결 (인가 코드, redirectUri는 코드를 받을 때 쓴 값과 같아야 함. "
-            + "이미 다른 회원이 쓰는 카카오 계정이면 409)")
+            + "이미 다른 회원이 쓰는 카카오 계정이면 409)",
+            description = "409 SOCIAL_ACCOUNT_ALREADY_LINKED: 이미 가입한 계정. 인가 코드는 이미 사용했으므로 "
+                    + "일반 로그인하려면 카카오 인증을 다시 받아야 함. 409 GUEST_ONLY: 게스트가 아닌 회원")
     @PostMapping("/guest/convert/kakao/code")
     public ResponseEntity<LoginResponse> convertGuestToKakaoWithCode(
             @AuthenticationPrincipal Jwt jwt,
@@ -98,7 +100,8 @@ public class AuthController {
                 Long.valueOf(jwt.getSubject()), request.code(), request.redirectUri()));
     }
 
-    @Operation(summary = "게스트에 구글 계정 연결 (이미 다른 회원이 쓰는 구글 계정이면 409)")
+    @Operation(summary = "게스트에 구글 계정 연결 (이미 다른 회원이 쓰는 구글 계정이면 409)",
+            description = "409 SOCIAL_ACCOUNT_ALREADY_LINKED: 이미 가입한 계정. 409 GUEST_ONLY: 게스트가 아닌 회원")
     @PostMapping("/guest/convert/google")
     public ResponseEntity<LoginResponse> convertGuestToGoogle(
             @AuthenticationPrincipal Jwt jwt,
