@@ -6,6 +6,9 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -28,6 +31,7 @@ import com.itta.toggleme.item.service.FoodRecommender;
 import jakarta.persistence.EntityManager;
 import com.itta.toggleme.image.service.ImageService;
 import com.itta.toggleme.member.ConsentFixtures;
+import com.itta.toggleme.member.domain.ConsentType;
 import com.itta.toggleme.member.domain.Member;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.member.service.ConsentService;
@@ -49,6 +53,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -896,6 +901,7 @@ class ItemControllerTest {
     @Test
     void 냉장고_기록은_태그로_비슷한_음식_이름과_사진을_추천받는다() throws Exception {
         Member member = saveMemberWithRoom(true);
+        agreeAiPhoto(member);
         Long itemId = createFridgeItemWithTags(member);
         given(foodRecommender.recommend(List.of("파스타", "토마토"))).willReturn(List.of("리조또", "뇨끼"));
         given(naverImageClient.findImageUrl("리조또")).willReturn(Optional.of("https://img/1.jpg"));
@@ -909,8 +915,37 @@ class ItemControllerTest {
     }
 
     @Test
+    void AI_사진_분석_동의_전과_철회_후에는_추천받을_수_없다() throws Exception {
+        Member member = saveMemberWithRoom(true);
+        Long itemId = createFridgeItemWithTags(member);
+        given(foodRecommender.recommend(List.of("파스타", "토마토"))).willReturn(List.of("리조또"));
+        given(naverImageClient.findImageUrl("리조또")).willReturn(Optional.of("https://img/1.jpg"));
+
+        recommend(member, itemId)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AI_CONSENT_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("AI 추천을 사용하려면 AI 사진 분석에 동의해야 합니다."));
+        verifyNoInteractions(foodRecommender, naverImageClient);
+
+        agreeAiPhoto(member);
+        recommend(member, itemId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("리조또"))
+                .andExpect(jsonPath("$[0].imageUrl").value("https://img/1.jpg"));
+
+        consentService.withdraw(member.getId(), ConsentType.AI_PHOTO);
+        recommend(member, itemId)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AI_CONSENT_REQUIRED"));
+        verify(foodRecommender, times(1)).recommend(List.of("파스타", "토마토"));
+        verify(naverImageClient, times(1)).findImageUrl("리조또");
+    }
+
+    @Test
     void 냉장고가_아닌_기록이나_태그_없는_기록은_추천받을_수_없다() throws Exception {
         Member member = saveMemberWithRoom(true);
+        agreeAiPhoto(member);
         Long otherFurnitureItemId = createAndGetId(member, placedTypeIds.get(1));
         Long noTagFridgeItemId = saveItem(member, TODAY.minusDays(1)).getId();
 
@@ -926,6 +961,7 @@ class ItemControllerTest {
     void 남의_기록은_추천받을_수_없다() throws Exception {
         Member owner = saveMemberWithRoom(true);
         Member other = saveMemberWithRoom(true);
+        agreeAiPhoto(other);
         Long itemId = createFridgeItemWithTags(owner);
 
         recommend(other, itemId)
@@ -936,6 +972,7 @@ class ItemControllerTest {
     @Test
     void 추천은_회원당_하루_10회까지다() throws Exception {
         Member member = saveMemberWithRoom(true);
+        agreeAiPhoto(member);
         Long itemId = createFridgeItemWithTags(member);
         given(foodRecommender.recommend(List.of("파스타", "토마토"))).willReturn(List.of("리조또"));
         given(naverImageClient.findImageUrl("리조또")).willReturn(Optional.of("https://img/1.jpg"));
@@ -946,6 +983,10 @@ class ItemControllerTest {
         recommend(member, itemId)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("ITEM_RECOMMENDATION_LIMIT_EXCEEDED"));
+    }
+
+    private void agreeAiPhoto(Member member) {
+        consentService.agree(member.getId(), Set.of(ConsentType.AI_PHOTO));
     }
 
     private Long createFridgeItemWithTags(Member member) throws Exception {
