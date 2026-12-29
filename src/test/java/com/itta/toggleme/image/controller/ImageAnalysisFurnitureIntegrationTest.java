@@ -180,6 +180,22 @@ class ImageAnalysisFurnitureIntegrationTest {
                 .andExpect(jsonPath("$.status").value("PENDING"));
     }
 
+    @Test
+    void 다른_회원의_분석_결과는_조회할_수_없다() throws Exception {
+        Long id = saveCompletedAnalysis(new ImageAnalysisResult(List.of("#파스타"), List.of()));
+        Long otherId = memberRepository.save(Member.create("user_" + suffix(), "다른 회원")).getId();
+
+        mockMvc.perform(get("/api/v1/images/analysis/{analysisId}", id)
+                        .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.tags[0]").value("#파스타"));
+        mockMvc.perform(get("/api/v1/images/analysis/{analysisId}", id)
+                        .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(otherId)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("IMAGE_ANALYSIS_NOT_FOUND"))
+                .andExpect(jsonPath("$.result").doesNotExist());
+    }
+
     private Long saveCompletedAnalysis(ImageAnalysisResult result) {
         ImageAnalysis analysis = ImageAnalysis.request(entityManager.getReference(Member.class, memberId),
                 IMAGE_KEY, null);

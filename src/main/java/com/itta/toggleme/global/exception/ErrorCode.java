@@ -57,7 +57,7 @@ public enum ErrorCode {
     MEMBER_ONBOARDING_REQUIRED(HttpStatus.CONFLICT, "온보딩을 먼저 완료해야 합니다."),
     CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "필수 동의를 먼저 완료해야 합니다."),
     CONSENT_REQUIRED_TYPE(HttpStatus.BAD_REQUEST, "필수 동의는 철회할 수 없습니다. 회원 탈퇴를 이용해 주세요."),
-    AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "사진 분석을 위해 AI 사진 처리에 동의해야 합니다."),
+    AI_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "AI 추천을 사용하려면 AI 사진 분석에 동의해야 합니다."),
     // 401이면 앱이 토큰 재발급 흐름을 타므로 400으로 둔다
     WITHDRAWAL_REAUTH_FAILED(HttpStatus.BAD_REQUEST, "본인 확인에 실패했습니다. 다시 시도해 주세요."),
 
@@ -74,6 +74,7 @@ public enum ErrorCode {
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "방을 찾을 수 없습니다."),
     ROOM_STYLE_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "기본 방 스타일이 등록되어 있지 않습니다."),
     FURNITURE_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "가구 종류를 찾을 수 없습니다."),
+    FURNITURE_DESIGN_ALREADY_PLACED(HttpStatus.CONFLICT, "다른 층에 이미 놓은 디자인이에요."),
     FURNITURE_VARIANT_NOT_FOUND(HttpStatus.NOT_FOUND, "가구 디자인을 찾을 수 없습니다."),
     INVALID_FURNITURE_PLACEMENT(HttpStatus.BAD_REQUEST, "가구는 높이를 바꾸거나 기울일 수 없습니다."),
     INVALID_FURNITURE_SELECTION(HttpStatus.BAD_REQUEST, "가구 선택이 올바르지 않습니다."),

@@ -16,18 +16,20 @@ public interface ItemTagRepository extends JpaRepository<ItemTag, Long> {
 
     List<ItemTag> findAllByItemIdInOrderByPosition(Collection<Long> itemIds);
 
-    // 방 주인의 아이템 중 공개 상태이고, 방에 켜져 있는 가구에 기록한 것의 태그만 가져온다
+    // 1층에 켜져 있는 가구의 공개 1층 기록에서 태그를 가져온다
     @Query("""
             select new com.itta.toggleme.item.repository.RoomTagCandidate(
                 item.furnitureType.id, tag.name, tag.position, item.id, item.createdAt)
             from ItemTag tag join tag.item item
             where item.member.id = :ownerId
+              and item.floorNumber = 1
               and item.visibility = :visibility
               and (item.hiddenReason is null or (:ownerView = true and """ + ItemRepository.OWNER_CAN_SEE + """
                    ))
               and exists (
                   select 1 from RoomFurniture furniture
                   where furniture.floor.room.id = :roomId
+                    and furniture.floor.floorNumber = 1
                     and furniture.active = true
                     and furniture.variant.furnitureType = item.furnitureType)
             """)

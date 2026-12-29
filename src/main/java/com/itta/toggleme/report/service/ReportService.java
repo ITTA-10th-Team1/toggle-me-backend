@@ -70,7 +70,9 @@ public class ReportService {
         }
         Item item = candidate.orElseThrow(ItemNotFoundException::new);
         requireOtherMember(reporterId, item.getMember().getId());
-        if (item.getVisibility() != ItemVisibility.PUBLIC || item.getHiddenReason() != null) {
+        // 다른 회원에게는 1층 기록만 보이므로 다른 층 기록은 신고할 수 없다
+        if (item.getFloorNumber() != 1 || item.getVisibility() != ItemVisibility.PUBLIC
+                || item.getHiddenReason() != null) {
             throw new ItemNotFoundException();
         }
         try {

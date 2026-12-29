@@ -107,6 +107,24 @@ class TokenRefreshAndLogoutTest {
     }
 
     @Test
+    void 다른_회원의_Refresh_Token으로_로그아웃해도_그_회원은_계속_갱신할_수_있다() throws Exception {
+        given(kakaoClient.getUserInfo(anyString()))
+                .willReturn(new KakaoUserInfo(UUID.randomUUID().toString().substring(0, 18), "다른 회원"));
+        String otherAccessToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/oauth/kakao")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accessToken\":\"other-kakao-token\"}"))
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + otherAccessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshTokenBody(refreshToken)))
+                .andExpect(status().isNoContent());
+
+        refresh(refreshToken).andExpect(status().isOk());
+    }
+
+    @Test
     void Access_Token_없이_로그아웃하면_401을_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.itta.toggleme.item.client.KakaoBookClient;
 import com.itta.toggleme.item.client.KakaoBookSearchException;
@@ -23,6 +25,8 @@ import com.itta.toggleme.item.dto.RecommendationResponse;
 import com.itta.toggleme.item.exception.ItemRecommendationFailedException;
 import com.itta.toggleme.item.exception.ItemRecommendationTagRequiredException;
 import com.itta.toggleme.item.exception.ItemRecommendationUnsupportedException;
+import com.itta.toggleme.member.exception.AiConsentRequiredException;
+import com.itta.toggleme.member.service.ConsentService;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -38,11 +42,12 @@ class ItemRecommendationServiceTest {
     private final SimilarItemRecommender similarItemRecommender = mock(SimilarItemRecommender.class);
     private final KakaoBookClient kakaoBookClient = mock(KakaoBookClient.class);
     private final ItemRecommendationLimiter limiter = mock(ItemRecommendationLimiter.class);
+    private final ConsentService consentService = mock(ConsentService.class);
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 6);
 
     private final ItemRecommendationService service =
             new ItemRecommendationService(itemService, foodRecommender, bookRecommender, similarItemRecommender,
-                    naverImageClient, kakaoBookClient, limiter);
+                    naverImageClient, kakaoBookClient, limiter, consentService);
 
     @BeforeEach
     void setUp() {
@@ -353,6 +358,19 @@ class ItemRecommendationServiceTest {
 
         assertThatThrownBy(() -> service.recommend(1L, 5L)).isInstanceOf(ItemRecommendationTagRequiredException.class);
         verify(limiter, never()).acquire(1L);
+    }
+
+    @Test
+    void AI_사진_분석에_동의하지_않으면_횟수_차감과_AI_호출_없이_거절한다() {
+        willThrow(new AiConsentRequiredException()).given(consentService).requireAiPhoto(1L);
+        given(itemService.getRecommendationSource(1L, 5L))
+                .willReturn(new ItemRecommendationSource("fridge", List.of("파스타")));
+        given(foodRecommender.recommend(List.of("파스타"))).willReturn(List.of("리조또"));
+        given(naverImageClient.findImageUrl("리조또")).willReturn(Optional.of("https://img/1.jpg"));
+
+        assertThatThrownBy(() -> service.recommend(1L, 5L)).isInstanceOf(AiConsentRequiredException.class);
+        verifyNoInteractions(itemService, limiter, foodRecommender, bookRecommender, similarItemRecommender,
+                naverImageClient, kakaoBookClient);
     }
 
     @Test
