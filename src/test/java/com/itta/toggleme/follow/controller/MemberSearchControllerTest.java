@@ -94,13 +94,13 @@ class MemberSearchControllerTest {
 
     @Test
     void 닉네임_앞부분으로도_찾는다() throws Exception {
-        saveMember("zz" + prefix, "지인" + prefix, RoomVisibility.SOCIAL_ON);
-        saveMember("zy" + prefix, "Jiin" + prefix, RoomVisibility.SOCIAL_ON);
+        saveMember("zz" + prefix, "지인" + prefix + "님", RoomVisibility.SOCIAL_ON);
+        saveMember("zy" + prefix, "Jiin" + prefix + "Kim", RoomVisibility.SOCIAL_ON);
 
         mockMvc.perform(get("/api/v1/members/search").param("keyword", "지인" + prefix).header("Authorization", bearer(me)))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].handle").value("zz" + prefix))
-                .andExpect(jsonPath("$[0].nickname").value("지인" + prefix));
+                .andExpect(jsonPath("$[0].nickname").value("지인" + prefix + "님"));
         mockMvc.perform(get("/api/v1/members/search").param("keyword", "JIIN" + prefix).header("Authorization", bearer(me)))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].handle").value("zy" + prefix));

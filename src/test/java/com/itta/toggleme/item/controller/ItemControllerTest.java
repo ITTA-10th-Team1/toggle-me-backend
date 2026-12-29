@@ -971,6 +971,20 @@ class ItemControllerTest {
     }
 
     @Test
+    void 남의_아이템은_상세_조회할_수_없다() throws Exception {
+        Member owner = saveMemberWithRoom(false);
+        Member other = saveMemberWithRoom(false);
+        Long itemId = createAndGetId(owner, placedTypeIds.get(1));
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header("Authorization", bearer(owner)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header("Authorization", bearer(other)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"))
+                .andExpect(jsonPath("$.imageUrl").doesNotExist());
+    }
+
+    @Test
     void 남의_아이템은_수정하거나_삭제할_수_없다() throws Exception {
         Member owner = saveMemberWithRoom(false);
         Member other = saveMemberWithRoom(false);

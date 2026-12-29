@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -222,6 +223,27 @@ class SharedRoomControllerTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(get(roomPath()).header("Authorization", bearer(owner)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void 주인이_방_공개를_끄면_보던_회원도_다음_조회부터_404다() throws Exception {
+        Long typeId = placedTypeIds.get(0);
+        long itemId = record(typeId, "PUBLIC", "빵");
+        Long roomId = roomRepository.findFirstByOwnerIdOrderById(owner.getId()).orElseThrow().getId();
+        mockMvc.perform(get(roomPath()).header("Authorization", bearer(viewer))).andExpect(status().isOk());
+        mockMvc.perform(get(itemsPath(typeId)).header("Authorization", bearer(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(itemId));
+
+        mockMvc.perform(patch("/api/v1/rooms/{roomId}/visibility", roomId)
+                        .header("Authorization", bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"visibility\":\"SOCIAL_OFF\"}"))
+                .andExpect(status().isOk());
+
+        for (String path : List.of(roomPath(), itemsPath(typeId))) {
+            mockMvc.perform(get(path).header("Authorization", bearer(viewer))).andExpect(status().isNotFound());
+        }
     }
 
     private long record(Long furnitureTypeId, String visibility, String tag) throws Exception {

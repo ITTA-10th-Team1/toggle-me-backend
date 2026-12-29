@@ -2,6 +2,7 @@ package com.itta.toggleme.item.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,10 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.itta.toggleme.global.security.JwtTokenProvider;
 import com.itta.toggleme.item.domain.Item;
+import com.itta.toggleme.item.domain.ItemHiddenReason;
 import com.itta.toggleme.item.domain.ItemTag;
 import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.item.repository.ItemTagRepository;
+import com.itta.toggleme.item.repository.TasteTagCount;
 import com.itta.toggleme.item.service.TasteProfileSummarizer;
 import com.itta.toggleme.item.service.TasteProfileSummary;
 import com.itta.toggleme.member.domain.Member;
@@ -21,6 +24,7 @@ import com.itta.toggleme.room.domain.FurnitureType;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -174,17 +178,39 @@ class TasteProfileControllerTest {
                 .andExpect(jsonPath("$.code").value("TASTE_PROFILE_LIMIT_EXCEEDED"));
     }
 
+    @Test
+    void 아동_안전으로_격리된_기록은_취향_카드와_AI_입력에서_빠진다() throws Exception {
+        Member member = member();
+        for (int i = 0; i < 5; i++) {
+            saveItem(member, "추리");
+        }
+        saveItem(member, "격리").hide(ItemHiddenReason.CHILD_SAFETY);
+        saveItem(member, "격리").hide(ItemHiddenReason.ADMIN_CHILD_SAFETY);
+        given(summarizer.summarize(any())).willReturn(new TasteProfileSummary("주린징어", "추리를 좋아하는 사람"));
+
+        mockMvc.perform(get("/api/v1/members/me/taste-profile").header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(5))
+                .andExpect(jsonPath("$.tags.length()").value(1))
+                .andExpect(jsonPath("$.tags[0].name").value("추리"));
+        mockMvc.perform(post("/api/v1/members/me/taste-profile/summary").header("Authorization", bearer(member)))
+                .andExpect(status().isOk());
+
+        verify(summarizer).summarize(List.of(new TasteTagCount("추리", 5)));
+    }
+
     private Member member() {
         return memberRepository.save(Member.create(UUID.randomUUID().toString().substring(0, 20), "회원"));
     }
 
-    private void saveItem(Member member, String tag) {
+    private Item saveItem(Member member, String tag) {
         FurnitureType furniture = furnitureTypeRepository.findAll().stream().findFirst()
                 .orElseGet(() -> furnitureTypeRepository.save(
                         FurnitureType.create(UUID.randomUUID().toString(), "가구", 903)));
         Item item = itemRepository.save(Item.record(
                 member, furniture, TODAY, "taste/" + UUID.randomUUID(), null, ItemVisibility.PUBLIC));
         itemTagRepository.save(ItemTag.of(item, tag, 0));
+        return item;
     }
 
     private String bearer(Member member) {
