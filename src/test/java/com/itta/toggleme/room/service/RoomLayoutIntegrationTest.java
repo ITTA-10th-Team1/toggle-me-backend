@@ -1,5 +1,6 @@
 package com.itta.toggleme.room.service;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -17,14 +18,19 @@ import com.itta.toggleme.room.repository.FurnitureVariantRepository;
 import com.itta.toggleme.room.repository.RoomFloorRepository;
 import com.itta.toggleme.room.repository.RoomFurnitureRepository;
 import jakarta.persistence.EntityManager;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -113,8 +119,8 @@ class RoomLayoutIntegrationTest {
     void 빈_1층에만_화장대와_TV를_채우고_다시_실행해도_기존_가구를_유지한다() {
         RoomFloor firstFloor = createEmptyFirstFloor();
         Long firstFloorId = firstFloor.getId();
-        Long secondFloorId = roomFloorRepository.save(RoomFloor.create(
-                firstFloor.getRoom(), firstFloor.getWallStyle(), firstFloor.getFloorStyle(), 2, "2층")).getId();
+        Long secondFloorId = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(firstFloor.getRoom().getId())
+                .getLast().getId();
         RoomFloor floorWithTv = createEmptyFirstFloor();
         Long floorWithTvId = floorWithTv.getId();
         FurnitureVariant tv = defaultVariant(FurnitureType.TV_CODE);
@@ -149,6 +155,47 @@ class RoomLayoutIntegrationTest {
                 .extracting(RoomFurniture::getId)
                 .hasSize(2)
                 .contains(hiddenTvId);
+    }
+
+    @Test
+    void 복층_마이그레이션은_기존_방에_2층을_한_번만_만들고_기존_기록은_1층으로_둔다() throws Exception {
+        String[] statements = new ClassPathResource("db/migration/V37__add_second_floor_and_item_floor_number.sql")
+                .getContentAsString(UTF_8).split(";", 2);
+        // MySQL DDL은 별도 커넥션의 임시 테이블에 실행해 방 테스트의 롤백을 보존한다.
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("create temporary table item (id bigint primary key)");
+            try {
+                statement.executeUpdate("insert into item (id) values (1)");
+                ScriptUtils.executeSqlScript(connection, new ByteArrayResource(statements[0].getBytes(UTF_8)));
+                statement.executeUpdate("insert into item (id) values (2)");
+                try (ResultSet rows = statement.executeQuery("select count(*) from item where floor_number = 1")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(2);
+                }
+            } finally {
+                statement.execute("drop temporary table item");
+            }
+        }
+
+        RoomFloor firstFloor = createEmptyFirstFloor();
+        Long roomId = firstFloor.getRoom().getId();
+        roomFloorRepository.delete(roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId).getLast());
+        entityManager.flush();
+        ResourceDatabasePopulator insertFloors =
+                new ResourceDatabasePopulator(new ByteArrayResource(statements[1].getBytes(UTF_8)));
+
+        insertFloors.execute(dataSource);
+        List<RoomFloor> floors = roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId);
+        assertThat(floors).extracting(RoomFloor::getFloorNumber, RoomFloor::getName)
+                .containsExactly(tuple(1, "1층"), tuple(2, "2층"));
+        RoomFloor secondFloor = floors.getLast();
+        assertThat(secondFloor.getWallStyle().getId()).isEqualTo(firstFloor.getWallStyle().getId());
+        assertThat(secondFloor.getFloorStyle().getId()).isEqualTo(firstFloor.getFloorStyle().getId());
+        assertThat(roomFurnitureRepository.findAllByFloorId(secondFloor.getId())).isEmpty();
+
+        insertFloors.execute(dataSource);
+        assertThat(roomFloorRepository.findAllByRoomIdOrderByFloorNumber(roomId)).extracting(RoomFloor::getId)
+                .containsExactly(firstFloor.getId(), secondFloor.getId());
     }
 
     private Member saveMember() {

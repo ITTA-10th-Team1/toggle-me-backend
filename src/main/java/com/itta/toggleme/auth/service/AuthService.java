@@ -42,4 +42,14 @@ public class AuthService {
         KakaoUserInfo kakaoUser = kakaoClient.getUserInfo(kakaoAccessToken);
         return guestService.linkSocial(memberId, SocialProvider.KAKAO, kakaoUser.kakaoId());
     }
+
+    // 웹은 access token 대신 인가 코드를 받는다. 코드를 토큰으로 바꾼 뒤 앱과 같은 흐름을 탄다
+    public LoginResponse convertGuestToKakaoWithCode(Long memberId, String code, String redirectUri) {
+        return convertGuestToKakao(memberId, kakaoOAuthClient.exchangeCode(code, redirectUri));
+    }
+
+    public LoginResponse convertGuestToGoogle(Long memberId, String idToken) {
+        GoogleUserInfo googleUser = googleIdTokenVerifier.verify(idToken);
+        return guestService.linkSocial(memberId, SocialProvider.GOOGLE, googleUser.googleId());
+    }
 }

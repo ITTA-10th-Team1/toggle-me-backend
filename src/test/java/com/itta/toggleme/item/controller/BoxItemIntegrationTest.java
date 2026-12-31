@@ -88,6 +88,37 @@ class BoxItemIntegrationTest {
     }
 
     @Test
+    void 박스는_2층에_기록할_수_있지만_없는_층에는_기록할_수_없다() throws Exception {
+        create(memberId, bearer, 2)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.floorNumber").value(2));
+        create(memberId, bearer, 3)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+
+        mockMvc.perform(get("/api/v1/items/feed").header("Authorization", bearer)
+                        .param("furnitureTypeId", boxId.toString()).param("floorNumber", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].floorNumber").value(2));
+    }
+
+    @Test
+    void 방이_없는_회원도_박스를_기본_1층에_기록한다() throws Exception {
+        Member member = memberRepository.save(
+                Member.create("user_" + UUID.randomUUID().toString().substring(0, 8), "토글러"));
+        ConsentFixtures.agreeRequired(consentService, member.getId());
+        String authorization = "Bearer " + jwtTokenProvider.createAccessToken(member.getId());
+
+        create(member.getId(), authorization, null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.floorNumber").value(1));
+        create(member.getId(), authorization, 2)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+    }
+
+    @Test
     void 박스는_하루_10장까지_기록할_수_있다() throws Exception {
         for (int i = 0; i < 10; i++) {
             create().andExpect(status().isCreated());
@@ -112,12 +143,16 @@ class BoxItemIntegrationTest {
     }
 
     private ResultActions create() throws Exception {
-        String key = "images/" + memberId + "/" + UUID.randomUUID() + ".jpg";
+        return create(memberId, bearer, null);
+    }
+
+    private ResultActions create(Long ownerId, String authorization, Integer floorNumber) throws Exception {
+        String key = "images/" + ownerId + "/" + UUID.randomUUID() + ".jpg";
         return mockMvc.perform(post("/api/v1/items")
-                .header("Authorization", bearer)
+                .header("Authorization", authorization)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"imageKey":"%s","furnitureTypeId":%d,"visibility":"PUBLIC"}
-                        """.formatted(key, boxId)));
+                        {"imageKey":"%s","furnitureTypeId":%d,"visibility":"PUBLIC","floorNumber":%s}
+                        """.formatted(key, boxId, floorNumber)));
     }
 }

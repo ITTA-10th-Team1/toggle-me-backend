@@ -226,6 +226,19 @@ class ReportBlockIntegrationTest {
     }
 
     @Test
+    void 다른_회원에게_보이지_않는_2층_기록은_신고할_수_없고_작성자에게_그대로_보인다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        jdbc.update("update item set floor_number = 2 where id = ?", itemId);
+
+        reportItem(viewer, itemId, "CHILD_SAFETY").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));
+
+        assertThat(hiddenReason(itemId)).isNull();
+        as(owner, get(ITEMS + "/" + itemId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.floorNumber").value(2));
+    }
+
+    @Test
     void 서로_다른_세_신고에서_숨기고_재신고만_허용하며_기각_후_대기_신고가_두_건이면_복구한다() throws Exception {
         long itemId = createItem("PUBLIC");
         Member second = member(true);

@@ -26,19 +26,23 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     @Query("select item from Item item where item.member.id = :memberId "
             + "and (:furnitureTypeId is null or item.furnitureType.id = :furnitureTypeId) "
+            + "and (:floorNumber is null or item.floorNumber = :floorNumber) "
             + "and item.recordedOn = :recordedOn and " + OWNER_CAN_SEE + "order by item.id")
     List<Item> findOwnerItemsByDate(
             Long memberId,
             Long furnitureTypeId,
+            Integer floorNumber,
             LocalDate recordedOn
     );
 
     @Query("select item from Item item where item.member.id = :memberId "
             + "and (:furnitureTypeId is null or item.furnitureType.id = :furnitureTypeId) "
+            + "and (:floorNumber is null or item.floorNumber = :floorNumber) "
             + "and item.recordedOn between :from and :to and " + OWNER_CAN_SEE + "order by item.recordedOn, item.id")
     List<Item> findOwnerItemsByDateRange(
             Long memberId,
             Long furnitureTypeId,
+            Integer floorNumber,
             LocalDate from,
             LocalDate to
     );
@@ -108,6 +112,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("""
             select item from Item item
             where item.member.id = :ownerId and item.furnitureType.id = :furnitureTypeId
+              and item.floorNumber = :floorNumber
               and ((:includePrivate = true and """ + OWNER_CAN_SEE + """
                    ) or (item.visibility = 'PUBLIC' and item.hiddenReason is null))
               and (:before is null or item.id < :before)
@@ -116,6 +121,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Item> findRoomItems(
             @Param("ownerId") Long ownerId,
             @Param("furnitureTypeId") Long furnitureTypeId,
+            @Param("floorNumber") int floorNumber,
             @Param("includePrivate") boolean includePrivate,
             @Param("before") Long before,
             Limit limit
@@ -125,6 +131,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("""
             select item from Item item
             where item.member.id = :memberId and item.furnitureType.id = :furnitureTypeId
+              and item.floorNumber = :floorNumber
               and (:cursor is null or item.id > :cursor)
               and """ + OWNER_CAN_SEE + """
             order by item.id asc
@@ -132,6 +139,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Item> findMyItemsByFurnitureOldest(
             @Param("memberId") Long memberId,
             @Param("furnitureTypeId") Long furnitureTypeId,
+            @Param("floorNumber") int floorNumber,
             @Param("cursor") Long cursor,
             Limit limit
     );

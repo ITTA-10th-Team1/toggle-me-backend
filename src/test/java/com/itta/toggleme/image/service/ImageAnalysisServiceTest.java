@@ -115,11 +115,11 @@ class ImageAnalysisServiceTest {
     }
 
     @Test
-    void 오늘_분석이_29번이면_한_번_더_요청할_수_있다() {
+    void 오늘_분석이_29번이면_하루_한도에_걸리지_않는다() {
         given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
         given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of());
         given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(eq(7L), any()))
-                .willReturn((long) ImageAnalysisService.DAILY_LIMIT - 1);
+                .willReturn(29L);
         // 하루 한도를 통과해 다음 확인(진행 중 3건)까지 갔는지로 본다
         given(imageAnalysisRepository.countByMemberIdAndStatusAndCreatedAtAfter(
                 eq(7L), eq(ImageAnalysisStatus.PENDING), any())).willReturn(3L);
@@ -135,7 +135,7 @@ class ImageAnalysisServiceTest {
         ZoneId seoul = ZoneId.of("Asia/Seoul");
         Instant startOfToday = LocalDate.now(seoul).atStartOfDay(seoul).toInstant();
         given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(7L, startOfToday))
-                .willReturn((long) ImageAnalysisService.DAILY_LIMIT);
+                .willReturn(30L);
 
         assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
                 .isInstanceOf(ImageAnalysisDailyLimitExceededException.class);
@@ -143,12 +143,12 @@ class ImageAnalysisServiceTest {
     }
 
     @Test
-    void 게스트는_오늘_분석이_4번이면_한_번_더_요청할_수_있다() {
+    void 게스트는_오늘_분석이_4번이면_하루_한도에_걸리지_않는다() {
         given(memberRepository.findById(7L)).willReturn(Optional.of(Member.createGuest("user_guest", "게스트")));
         given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
         given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of());
         given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(eq(7L), any()))
-                .willReturn((long) ImageAnalysisService.GUEST_DAILY_LIMIT - 1);
+                .willReturn(4L);
         given(imageAnalysisRepository.countByMemberIdAndStatusAndCreatedAtAfter(
                 eq(7L), eq(ImageAnalysisStatus.PENDING), any())).willReturn(3L);
 
@@ -164,7 +164,7 @@ class ImageAnalysisServiceTest {
         ZoneId seoul = ZoneId.of("Asia/Seoul");
         Instant startOfToday = LocalDate.now(seoul).atStartOfDay(seoul).toInstant();
         given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(7L, startOfToday))
-                .willReturn((long) ImageAnalysisService.GUEST_DAILY_LIMIT);
+                .willReturn(5L);
 
         assertThatThrownBy(() -> imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null))
                 .isInstanceOf(ImageAnalysisDailyLimitExceededException.class);
@@ -179,7 +179,7 @@ class ImageAnalysisServiceTest {
         given(imageService.isUploadedBy(7L, IMAGE_KEY)).willReturn(true);
         given(imageAnalysisRepository.findReusable(eq(7L), eq(IMAGE_KEY), isNull(), any())).willReturn(List.of(existing));
         given(imageAnalysisRepository.countByMemberIdAndCreatedAtGreaterThanEqual(eq(7L), any()))
-                .willReturn((long) ImageAnalysisService.DAILY_LIMIT);
+                .willReturn(30L);
 
         assertThat(imageAnalysisService.requestAnalysis(7L, IMAGE_KEY, null).analysisId()).isEqualTo(5L);
     }

@@ -18,6 +18,7 @@ import com.itta.toggleme.auth.service.LoginIdReminderService;
 import com.itta.toggleme.auth.service.TokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -87,6 +88,29 @@ public class AuthController {
         return ResponseEntity.ok(authService.convertGuestToKakao(Long.valueOf(jwt.getSubject()), request.accessToken()));
     }
 
+    @Operation(summary = "웹에서 게스트에 카카오 계정 연결 (인가 코드, redirectUri는 코드를 받을 때 쓴 값과 같아야 함. "
+            + "이미 다른 회원이 쓰는 카카오 계정이면 409)",
+            description = "409 SOCIAL_ACCOUNT_ALREADY_LINKED: 이미 가입한 계정. 인가 코드는 이미 사용했으므로 "
+                    + "일반 로그인하려면 카카오 인증을 다시 받아야 함. 409 GUEST_ONLY: 게스트가 아닌 회원")
+    @PostMapping("/guest/convert/kakao/code")
+    public ResponseEntity<LoginResponse> convertGuestToKakaoWithCode(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody KakaoCodeLoginRequest request
+    ) {
+        return ResponseEntity.ok(authService.convertGuestToKakaoWithCode(
+                Long.valueOf(jwt.getSubject()), request.code(), request.redirectUri()));
+    }
+
+    @Operation(summary = "게스트에 구글 계정 연결 (이미 다른 회원이 쓰는 구글 계정이면 409)",
+            description = "409 SOCIAL_ACCOUNT_ALREADY_LINKED: 이미 가입한 계정. 409 GUEST_ONLY: 게스트가 아닌 회원")
+    @PostMapping("/guest/convert/google")
+    public ResponseEntity<LoginResponse> convertGuestToGoogle(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody GoogleLoginRequest request
+    ) {
+        return ResponseEntity.ok(authService.convertGuestToGoogle(Long.valueOf(jwt.getSubject()), request.idToken()));
+    }
+
     @Operation(summary = "자체 회원가입 (이메일 인증 후 받은 verificationToken 필요, 가입 즉시 토큰 발급)")
     @PostMapping("/signup")
     public ResponseEntity<LoginResponse> signUp(@Valid @RequestBody LocalSignUpRequest request) {
@@ -111,10 +135,14 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "자체 로그인 (아이디·비밀번호)")
+    @Operation(summary = "자체 로그인 (아이디·비밀번호)",
+            description = "같은 곳에서 한 아이디를 5번(아이디를 바꿔 가며 30번) 틀리면 15분 동안 429 LOGIN_TOO_MANY_ATTEMPTS")
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LocalLoginRequest request) {
-        return ResponseEntity.ok(localAuthService.login(request.loginId(), request.password()));
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LocalLoginRequest request,
+                                               HttpServletRequest httpRequest) {
+        // Nginx 뒤에서도 실제 접속 IP다(server.forward-headers-strategy: native)
+        return ResponseEntity.ok(localAuthService.login(
+                request.loginId(), request.password(), httpRequest.getRemoteAddr()));
     }
 
     @Operation(summary = "토큰 갱신 (Refresh Token은 1회용)")

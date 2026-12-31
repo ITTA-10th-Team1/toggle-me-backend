@@ -10,6 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.itta.toggleme.auth.VerifiedEmailTokens;
+import com.itta.toggleme.auth.client.GoogleIdTokenVerifier;
+import com.itta.toggleme.auth.client.GoogleUserInfo;
+import com.itta.toggleme.auth.client.KakaoOAuthClient;
+import com.itta.toggleme.auth.exception.InvalidGoogleTokenException;
 import com.itta.toggleme.auth.client.KakaoClient;
 import com.itta.toggleme.auth.client.KakaoUserInfo;
 import com.itta.toggleme.auth.exception.InvalidKakaoTokenException;
@@ -40,6 +44,10 @@ class GuestLoginIntegrationTest {
     private static final String GUEST_URL = "/api/v1/auth/guest";
     private static final String CONVERT_LOCAL_URL = "/api/v1/auth/guest/convert/local";
     private static final String CONVERT_KAKAO_URL = "/api/v1/auth/guest/convert/kakao";
+    private static final String CONVERT_KAKAO_CODE_URL = "/api/v1/auth/guest/convert/kakao/code";
+    private static final String CONVERT_GOOGLE_URL = "/api/v1/auth/guest/convert/google";
+    private static final String KAKAO_CODE_BODY =
+            "{\"code\":\"auth-code\",\"redirectUri\":\"http://localhost:3000/oauth/kakao\"}";
     private static final String PASSWORD = "password123";
 
     @Autowired
@@ -55,6 +63,10 @@ class GuestLoginIntegrationTest {
 
     @MockitoBean
     private KakaoClient kakaoClient;
+    @MockitoBean
+    private KakaoOAuthClient kakaoOAuthClient;
+    @MockitoBean
+    private GoogleIdTokenVerifier googleIdTokenVerifier;
 
     @Test
     void 게스트로_시작하면_계정_없는_임시_회원과_토큰을_받는다() throws Exception {
@@ -153,6 +165,12 @@ class GuestLoginIntegrationTest {
         mockMvc.perform(post(CONVERT_KAKAO_URL).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"accessToken\":\"kakao-token\"}"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(CONVERT_KAKAO_CODE_URL).contentType(MediaType.APPLICATION_JSON)
+                        .content(KAKAO_CODE_BODY))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(CONVERT_GOOGLE_URL).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"google-token\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -206,6 +224,72 @@ class GuestLoginIntegrationTest {
         convertKakao(guest, "kakao-token")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("GUEST_ONLY"));
+    }
+
+    @Test
+    void 웹_인가_코드로도_같은_회원에_카카오_계정이_붙는다() throws Exception {
+        Map<String, Object> guest = startGuest();
+        String kakaoId = randomSuffix();
+        given(kakaoOAuthClient.exchangeCode("auth-code", "http://localhost:3000/oauth/kakao"))
+                .willReturn("web-token");
+        given(kakaoClient.getUserInfo("web-token")).willReturn(new KakaoUserInfo(kakaoId, "카카오"));
+
+        convert(guest, CONVERT_KAKAO_CODE_URL, KAKAO_CODE_BODY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guest").value(false));
+
+        assertThat(socialAccountRepository.findWithMember(SocialProvider.KAKAO, kakaoId).orElseThrow()
+                .getMember().getId()).isEqualTo(memberIdOf(guest));
+    }
+
+    @Test
+    void 구글로_전환하면_같은_회원에_구글_계정이_붙고_로그인_방식이_GOOGLE이다() throws Exception {
+        Map<String, Object> guest = startGuest();
+        Long memberId = memberIdOf(guest);
+        String googleId = randomSuffix();
+        given(googleIdTokenVerifier.verify("google-token")).willReturn(new GoogleUserInfo(googleId, "구글"));
+
+        convert(guest, CONVERT_GOOGLE_URL, "{\"idToken\":\"google-token\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guest").value(false));
+
+        assertThat(socialAccountRepository.findWithMember(SocialProvider.GOOGLE, googleId).orElseThrow()
+                .getMember().getId()).isEqualTo(memberId);
+        mockMvc.perform(get("/api/v1/members/me").header("Authorization", bearer(guest)))
+                .andExpect(jsonPath("$.loginType").value("GOOGLE"));
+    }
+
+    @Test
+    void 이미_다른_회원이_쓰는_구글_계정으로는_전환할_수_없다() throws Exception {
+        String googleId = randomSuffix();
+        Member other = memberRepository.save(Member.create("user_" + randomSuffix(), "기존회원"));
+        socialAccountRepository.save(SocialAccount.connect(other, SocialProvider.GOOGLE, googleId));
+        Map<String, Object> guest = startGuest();
+        given(googleIdTokenVerifier.verify("google-token")).willReturn(new GoogleUserInfo(googleId, "구글"));
+
+        convert(guest, CONVERT_GOOGLE_URL, "{\"idToken\":\"google-token\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SOCIAL_ACCOUNT_ALREADY_LINKED"));
+
+        assertThat(memberRepository.findById(memberIdOf(guest)).orElseThrow().isGuest()).isTrue();
+    }
+
+    @Test
+    void 구글_토큰이_틀리면_401이고_게스트로_남는다() throws Exception {
+        Map<String, Object> guest = startGuest();
+        given(googleIdTokenVerifier.verify("bad")).willThrow(new InvalidGoogleTokenException());
+
+        convert(guest, CONVERT_GOOGLE_URL, "{\"idToken\":\"bad\"}")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+
+        assertThat(memberRepository.findById(memberIdOf(guest)).orElseThrow().isGuest()).isTrue();
+    }
+
+    private ResultActions convert(Map<String, Object> guest, String url, String body) throws Exception {
+        return mockMvc.perform(post(url).header("Authorization", bearer(guest))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private Map<String, Object> startGuest() throws Exception {

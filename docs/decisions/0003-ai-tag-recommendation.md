@@ -27,6 +27,7 @@ MVP 범위 문서에는 "Spring AI + GPT"로 적혀 있었지만, iPhone 기본 
   분석을 요청하면 Gemini 호출이나 일일 분석 횟수 차감 없이 `400 IMAGE_ANALYSIS_UNSUPPORTED`를 반환한다
 - 60초 안에 끝나지 않으면 `FAILED`로 응답하고, 앱은 태그 없이 기록을 이어간다
 - JPEG·PNG는 Gemini가 S3 presigned URL을 직접 읽고, HEIC는 서버가 바이트로 보낸다(동시 1건)
+- AI 사진 분석(AI_PHOTO) 동의가 없으면 사진 분석과 기록 추천 모두 403이고 Gemini를 부르지 않는다(2026-12-29 결정)
 
 ## 결과
 

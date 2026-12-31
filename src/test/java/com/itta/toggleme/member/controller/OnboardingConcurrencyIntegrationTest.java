@@ -2,6 +2,7 @@ package com.itta.toggleme.member.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
 import com.itta.toggleme.global.security.JwtTokenProvider;
@@ -14,9 +15,11 @@ import com.itta.toggleme.room.domain.FurnitureVariant;
 import com.itta.toggleme.room.domain.Placement;
 import com.itta.toggleme.room.domain.RoomStyle;
 import com.itta.toggleme.room.domain.RoomStyleType;
+import com.itta.toggleme.room.domain.RoomVisibility;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.FurnitureVariantRepository;
 import com.itta.toggleme.room.repository.RoomStyleRepository;
+import com.itta.toggleme.room.service.RoomService;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -31,12 +34,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,6 +60,7 @@ class OnboardingConcurrencyIntegrationTest {
     @Autowired private FurnitureTypeRepository furnitureTypeRepository;
     @Autowired private FurnitureVariantRepository furnitureVariantRepository;
     @Autowired private RoomStyleRepository roomStyleRepository;
+    @Autowired private RoomService roomService;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private DataSource dataSource;
 
@@ -122,7 +128,7 @@ class OnboardingConcurrencyIntegrationTest {
                     "select count(*) from room where owner_id = ?", Long.class, memberId))
                     .isEqualTo(1);
             assertThat(jdbcTemplate.queryForObject("select count(*) from room_floor where room_id = ?", Long.class,
-                    roomId)).isEqualTo(1);
+                    roomId)).isEqualTo(2);
             assertThat(jdbcTemplate.queryForObject("select count(*) from room_furniture where floor_id in "
                     + "(select id from room_floor where room_id = ?)", Long.class, roomId))
                     .isEqualTo(jdbcTemplate.queryForObject(
@@ -133,6 +139,68 @@ class OnboardingConcurrencyIntegrationTest {
             start.countDown();
             executor.shutdownNow();
             executor.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void 두_층에_같은_디자인을_동시에_켜면_한_요청만_성공한다() throws Exception {
+        createFixtures();
+        Member member = memberRepository.findById(memberId).orElseThrow();
+        Long roomId = roomService.createDefaultRoom(member, List.of(), RoomVisibility.SOCIAL_ON);
+        var floors = roomService.getFloors(memberId, roomId);
+        Long variantId = furnitureVariantIds.getFirst();
+        String furniture = roomService.getFurniture(memberId, roomId, floors.getFirst().id()).stream()
+                .map(item -> """
+                        {"furnitureTypeId":%d,"variantId":%d,"hidden":%b}
+                        """.formatted(item.furnitureTypeId(), item.variantId(), !variantId.equals(item.variantId())))
+                .collect(Collectors.joining(",", "{\"furniture\":[", "]}"));
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2);
+                Connection blocker = dataSource.getConnection()) {
+            blocker.setAutoCommit(false);
+            long blockerConnectionId = connectionId(blocker);
+            try (PreparedStatement statement = blocker.prepareStatement("select id from room where id = ? for update")) {
+                statement.setLong(1, roomId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    assertThat(resultSet.next()).isTrue();
+                }
+            }
+
+            List<Future<MockHttpServletResponse>> requests = new ArrayList<>();
+            for (var floor : floors) {
+                requests.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return mockMvc.perform(put("/api/v1/rooms/{roomId}/floors/{floorId}/furniture", roomId, floor.id())
+                                    .header("Authorization", "Bearer " + jwtTokenProvider.createAccessToken(memberId))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(furniture))
+                            .andReturn().getResponse();
+                }));
+            }
+
+            try {
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                assertThat(waitUntilBothRequestsAreWaiting(blockerConnectionId)).isTrue();
+            } finally {
+                start.countDown();
+                blocker.rollback();
+            }
+
+            List<MockHttpServletResponse> results = List.of(
+                    requests.get(0).get(30, TimeUnit.SECONDS), requests.get(1).get(30, TimeUnit.SECONDS));
+            assertThat(results).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+            MockHttpServletResponse conflict = results.stream().filter(response -> response.getStatus() == 409)
+                    .findFirst().orElseThrow();
+            assertThat(JsonPath.<String>read(conflict.getContentAsString(), "$.code"))
+                    .isEqualTo("FURNITURE_DESIGN_ALREADY_PLACED");
+            assertThat(jdbcTemplate.queryForObject("""
+                    select count(*) from room_furniture furniture join room_floor floor on floor.id = furniture.floor_id
+                    where floor.room_id = ? and furniture.variant_id = ? and furniture.active = true
+                    """, Long.class, roomId, variantId)).isEqualTo(1L);
         }
     }
 
