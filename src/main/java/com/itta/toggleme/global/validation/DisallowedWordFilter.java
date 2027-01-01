@@ -7,16 +7,12 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DisallowedWordFilter {
-
-    // 짧은 욕설이 질병신고, Scunthorpe 같은 일반 표현에 포함될 수 있다.
-    private static final Set<String> WHOLE_WORDS = Set.of("병신", "cunt");
 
     private final List<Pattern> words;
 
@@ -28,9 +24,12 @@ public class DisallowedWordFilter {
                     .map(String::strip)
                     .map(word -> word.toLowerCase(Locale.ROOT))
                     .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                    .map(word -> Pattern.compile(WHOLE_WORDS.contains(word)
-                            ? "\\b" + Pattern.quote(word) + "\\b"
-                            : Pattern.quote(word), Pattern.UNICODE_CHARACTER_CLASS))
+                    // 짧은 욕설이 질병신고, Scunthorpe 같은 일반 표현에 포함될 수 있다
+                    .map(word -> Pattern.compile(switch (word) {
+                        case "병신" -> "\\b병신";
+                        case "cunt" -> "\\bcunt\\b";
+                        default -> Pattern.quote(word);
+                    }, Pattern.UNICODE_CHARACTER_CLASS))
                     .toList();
         } catch (IOException e) {
             throw new IllegalStateException("금칙어 목록을 읽을 수 없습니다.", e);

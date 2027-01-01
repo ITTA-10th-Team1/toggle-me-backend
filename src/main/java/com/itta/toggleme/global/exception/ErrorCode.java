@@ -69,6 +69,7 @@ public enum ErrorCode {
     // 신고
     REPORT_SELF(HttpStatus.BAD_REQUEST, "자신이나 자신의 기록은 신고할 수 없습니다."),
     REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),
+    REPORT_PENDING_EXISTS(HttpStatus.CONFLICT, "처리하지 않은 신고가 있습니다. 대기 신고를 먼저 처리해 주세요."),
 
     // room
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "방을 찾을 수 없습니다."),

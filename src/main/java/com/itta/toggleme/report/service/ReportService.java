@@ -7,6 +7,7 @@ import com.itta.toggleme.item.domain.ItemVisibility;
 import com.itta.toggleme.item.exception.ItemNotFoundException;
 import com.itta.toggleme.item.repository.ItemRepository;
 import com.itta.toggleme.member.domain.Member;
+import com.itta.toggleme.member.domain.MemberStatus;
 import com.itta.toggleme.member.exception.MemberNotFoundException;
 import com.itta.toggleme.member.repository.MemberRepository;
 import com.itta.toggleme.report.domain.Report;
@@ -53,7 +54,9 @@ public class ReportService {
             }
             Member target = memberRepository.findById(targetId).orElseThrow(MemberNotFoundException::new);
             if (!alreadyReported(reporterId, request, targetId)) {
-                visibleMemberService.requireVisible(reporterId, target);
+                if (!isReportableMember(target)) {
+                    throw new MemberNotFoundException();
+                }
                 save(reporterId, targetId, targetId, request);
             }
         } else {
@@ -72,12 +75,7 @@ public class ReportService {
         requireOtherMember(reporterId, item.getMember().getId());
         // 다른 회원에게는 1층 기록만 보이므로 다른 층 기록은 신고할 수 없다
         if (item.getFloorNumber() != 1 || item.getVisibility() != ItemVisibility.PUBLIC
-                || item.getHiddenReason() != null) {
-            throw new ItemNotFoundException();
-        }
-        try {
-            visibleMemberService.requireVisible(reporterId, item.getMember());
-        } catch (MemberNotFoundException e) {
+                || item.getHiddenReason() != null || !isReportableMember(item.getMember())) {
             throw new ItemNotFoundException();
         }
 
@@ -102,6 +100,11 @@ public class ReportService {
         if (reporterId.equals(targetMemberId)) {
             throw new ReportSelfException();
         }
+    }
+
+    // 차단한 사이에서도 신고할 수 있게 차단 여부는 보지 않는다
+    private boolean isReportableMember(Member target) {
+        return target.getStatus() == MemberStatus.ACTIVE && visibleMemberService.isRoomPublic(target.getId());
     }
 
     private void save(Long reporterId, Long targetId, Long targetMemberId, ReportCreateRequest request) {
