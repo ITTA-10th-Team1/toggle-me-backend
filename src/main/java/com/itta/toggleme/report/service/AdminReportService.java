@@ -19,6 +19,7 @@ import com.itta.toggleme.report.domain.ReportTargetType;
 import com.itta.toggleme.report.dto.AdminReportResponse;
 import com.itta.toggleme.report.dto.AdminReportResponse.ReasonSummary;
 import com.itta.toggleme.report.dto.AdminReportResponse.Target;
+import com.itta.toggleme.report.exception.PendingReportExistsException;
 import com.itta.toggleme.report.exception.ReportNotFoundException;
 import com.itta.toggleme.report.repository.ReportRepository;
 import java.util.List;
@@ -83,9 +84,14 @@ public class AdminReportService {
         item.ifPresent(this::updateAutomaticHide);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void unhide(Long itemId) {
-        itemRepository.findByIdForUpdate(itemId).orElseThrow(ItemNotFoundException::new).unhide();
+        Item item = itemRepository.findByIdForUpdate(itemId).orElseThrow(ItemNotFoundException::new);
+        if (reportRepository.countByTargetTypeAndTargetIdAndStatus(
+                ReportTargetType.ITEM, itemId, ReportStatus.PENDING) > 0) {
+            throw new PendingReportExistsException();
+        }
+        item.unhide();
     }
 
     @Transactional
@@ -132,7 +138,7 @@ public class AdminReportService {
                         .map(Target::fromMember)
                         .orElseGet(Target::deletedTarget)
                 : itemRepository.findById(report.getTargetId())
-                        .map(this::summarizeItem)
+                        .map(item -> summarizeItem(item, report.getStatus()))
                         .orElseGet(Target::deletedTarget);
         List<ReasonSummary> reasons = reportRepository.countReasons(report.getTargetType(), report.getTargetId())
                 .stream()
@@ -143,12 +149,17 @@ public class AdminReportService {
                 reasons.stream().mapToLong(ReasonSummary::count).sum(), reasons);
     }
 
-    private Target summarizeItem(Item item) {
+    private Target summarizeItem(Item item, ReportStatus status) {
         List<String> tags = itemTagRepository.findAllByItemIdOrderByPosition(item.getId()).stream()
                 .map(ItemTag::getName)
                 .toList();
+        // 처리가 끝난 신고에는 사진 보기 주소를 내려주지 않는다
+        String imageUrl = status == ReportStatus.PENDING
+                || (status == ReportStatus.HIDDEN && item.getHiddenReason() != null)
+                ? itemService.resolveImageUrl(item)
+                : null;
         return new Target(false, item.getHiddenReason() != null, item.getMember().getHandle(), null,
-                itemService.resolveImageUrl(item), item.getLinkUrl(),
+                imageUrl, item.getLinkUrl(),
                 item.getExtraLinks().stream().map(ExtraLinkResponse::from).toList(), item.getMemo(), tags);
     }
 }
