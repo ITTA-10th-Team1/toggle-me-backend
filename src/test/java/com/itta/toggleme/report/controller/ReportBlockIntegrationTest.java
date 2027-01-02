@@ -221,8 +221,45 @@ class ReportBlockIntegrationTest {
         reportItem(viewer, itemId, "OTHER").andExpect(status().isNotFound());
         Member withoutRoom = member(false);
         reportMember(viewer, withoutRoom, "OTHER").andExpect(status().isNotFound());
-        as(owner, put(memberPath(viewer) + "/block")).andExpect(status().isNoContent());
-        reportMember(viewer, owner, "OTHER").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 차단한_사이에서도_서로의_회원과_공개_기록을_신고할_수_있지만_정지되거나_방을_끈_회원은_신고할_수_없다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        Member blockedReporter = member(true);
+        Member blockingReporter = member(true);
+        as(owner, put(memberPath(blockedReporter) + "/block")).andExpect(status().isNoContent());
+        as(blockingReporter, put(memberPath(owner) + "/block")).andExpect(status().isNoContent());
+
+        reportMember(blockedReporter, owner, "OTHER").andExpect(status().isNoContent());
+        reportItem(blockedReporter, itemId, "SPAM").andExpect(status().isNoContent());
+        reportMember(blockingReporter, owner, "OTHER").andExpect(status().isNoContent());
+        reportItem(blockingReporter, itemId, "SPAM").andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject(
+                "select count(*) from report where reporter_id in (?, ?) and target_type = 'MEMBER' and target_id = ?",
+                Long.class, blockedReporter.getId(), blockingReporter.getId(), owner.getId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "select count(*) from report where reporter_id in (?, ?) and target_type = 'ITEM' and target_id = ?",
+                Long.class, blockedReporter.getId(), blockingReporter.getId(), itemId)).isEqualTo(2);
+
+        Member freshBlockedReporter = member(true);
+        as(owner, put(memberPath(freshBlockedReporter) + "/block")).andExpect(status().isNoContent());
+
+        assertThat(jdbc.update("update room set visibility = 'SOCIAL_OFF' where owner_id = ?", owner.getId()))
+                .isEqualTo(1);
+        reportMember(freshBlockedReporter, owner, "OTHER").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+        reportItem(freshBlockedReporter, itemId, "SPAM").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));
+
+        assertThat(jdbc.update("update room set visibility = 'SOCIAL_ON' where owner_id = ?", owner.getId()))
+                .isEqualTo(1);
+        assertThat(jdbc.update("update member set status = 'SUSPENDED' where id = ?", owner.getId()))
+                .isEqualTo(1);
+        reportMember(freshBlockedReporter, owner, "OTHER").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+        reportItem(freshBlockedReporter, itemId, "SPAM").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));
     }
 
     @Test
@@ -309,6 +346,20 @@ class ReportBlockIntegrationTest {
                         .value(contains(firstExtraUrl, secondExtraUrl)))
                 .andExpect(jsonPath("$.content[?(@.targetId == %d)].target.extraLinks[*].memo", linkId)
                         .value(contains("다시 보기", null)));
+
+        long linkReportId = jdbc.queryForObject(
+                "select id from report where target_type = 'ITEM' and target_id = ?", Long.class, linkId);
+        admin(post(ADMIN_REPORTS + "/" + linkReportId + "/dismiss")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "DISMISSED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", linkReportId)
+                        .value(contains((String) null)))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.linkUrl", linkReportId)
+                        .value(contains(link.url())))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.extraLinks[*].url", linkReportId)
+                        .value(contains(firstExtraUrl, secondExtraUrl)))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.extraLinks[*].memo", linkReportId)
+                        .value(contains("다시 보기", null)));
     }
 
     @Test
@@ -338,6 +389,9 @@ class ReportBlockIntegrationTest {
         reportItem(viewer, itemId, "CHILD_SAFETY").andExpect(status().isNoContent());
         assertThat(hiddenReason(itemId)).isEqualTo("CHILD_SAFETY");
         assertRoomItems(owner, 0);
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REPORT_PENDING_EXISTS"));
+        assertThat(hiddenReason(itemId)).isEqualTo("CHILD_SAFETY");
         admin(post(ADMIN_REPORTS + "/" + reportId(viewer) + "/dismiss")).andExpect(status().isNoContent());
         assertThat(hiddenReason(itemId)).isNull();
         assertRoomItems(owner, 1);
@@ -349,7 +403,8 @@ class ReportBlockIntegrationTest {
         reportItem(viewer, itemId, "SPAM").andExpect(status().isNoContent());
         reportItem(member(true), itemId, "SPAM").andExpect(status().isNoContent());
         reportItem(member(true), itemId, "OTHER").andExpect(status().isNoContent());
-        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isNoContent());
+        // 대기 신고가 남은 채 예전에 숨김이 해제된 데이터를 재현한다
+        jdbc.update("update item set hidden_reason = null, hidden_at = null where id = ?", itemId);
         reportItem(member(true), itemId, "OTHER").andExpect(status().isNoContent());
 
         admin(post(ADMIN_REPORTS + "/" + reportId(viewer) + "/dismiss")).andExpect(status().isNoContent());
@@ -380,6 +435,10 @@ class ReportBlockIntegrationTest {
         as(owner, get(ITEMS + "/calendar").param("furnitureTypeId", furnitureTypeId.toString())
                 .param("month", YearMonth.now(SERVICE_ZONE).toString())).andExpect(jsonPath("$.length()").value(0));
 
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REPORT_PENDING_EXISTS"));
+        assertThat(hiddenReason(itemId)).isEqualTo("CHILD_SAFETY");
+
         admin(post(ADMIN_REPORTS + "/" + reportId(viewer) + "/dismiss")).andExpect(status().isNoContent());
         assertThat(hiddenReason(itemId)).isEqualTo("CHILD_SAFETY");
         admin(post(ADMIN_REPORTS + "/" + reportId(childReporter) + "/hide")).andExpect(status().isNoContent());
@@ -388,6 +447,74 @@ class ReportBlockIntegrationTest {
         admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isNoContent());
         assertRoomItems(owner, 1);
         assertRoomItems(viewer, 1);
+    }
+
+    @Test
+    void 새_대기_신고가_있으면_예전_신고에서_숨김을_해제할_수_없고_처리한_뒤에는_해제된다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        reportItem(viewer, itemId, "SPAM").andExpect(status().isNoContent());
+        long oldReportId = reportId(viewer);
+        admin(post(ADMIN_REPORTS + "/" + oldReportId + "/hide")).andExpect(status().isNoContent());
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isNoContent());
+
+        Member first = member(true);
+        Member second = member(true);
+        Member third = member(true);
+        reportItem(first, itemId, "SPAM").andExpect(status().isNoContent());
+        long firstReportId = reportId(first);
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REPORT_PENDING_EXISTS"));
+        assertThat(hiddenReason(itemId)).isNull();
+        assertThat(reportStatus(firstReportId)).isEqualTo("PENDING");
+
+        reportItem(second, itemId, "HATE").andExpect(status().isNoContent());
+        reportItem(third, itemId, "OTHER").andExpect(status().isNoContent());
+        assertThat(hiddenReason(itemId)).isEqualTo("AUTO");
+        long secondReportId = reportId(second);
+        long thirdReportId = reportId(third);
+
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", oldReportId)
+                        .value(contains("https://view.example/photo.jpg")));
+
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REPORT_PENDING_EXISTS"));
+        assertThat(hiddenReason(itemId)).isEqualTo("AUTO");
+        assertThat(reportStatus(firstReportId)).isEqualTo("PENDING");
+        assertThat(reportStatus(secondReportId)).isEqualTo("PENDING");
+        assertThat(reportStatus(thirdReportId)).isEqualTo("PENDING");
+
+        admin(post(ADMIN_REPORTS + "/" + firstReportId + "/hide")).andExpect(status().isNoContent());
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isNoContent());
+        assertThat(hiddenReason(itemId)).isNull();
+    }
+
+    @Test
+    void 신고자가_탈퇴해_대기_신고가_없거나_번호가_같은_회원의_신고만_있으면_숨김을_해제한다() throws Exception {
+        long itemId = createItem("PUBLIC");
+        List<Member> reporters = List.of(member(false), member(false), member(false));
+        for (Member reporter : reporters) {
+            reportItem(reporter, itemId, "SPAM").andExpect(status().isNoContent());
+        }
+        assertThat(hiddenReason(itemId)).isEqualTo("AUTO");
+
+        for (Member reporter : reporters) {
+            assertThat(jdbc.update("delete from member where id = ?", reporter.getId())).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject(
+                "select count(*) from report where target_type = 'ITEM' and target_id = ?", Long.class, itemId))
+                .isZero();
+        assertThat(hiddenReason(itemId)).isEqualTo("AUTO");
+
+        reportMember(viewer, owner, "OTHER").andExpect(status().isNoContent());
+        long memberReportId = reportId(viewer);
+        // targetType을 구분하지 않고 targetId만 세면 같은 번호의 회원 신고에 막히는지 확인한다
+        assertThat(jdbc.update("update report set target_id = ? where id = ?", itemId, memberReportId)).isEqualTo(1);
+        assertThat(reportStatus(memberReportId)).isEqualTo("PENDING");
+
+        admin(post(ADMIN + "/items/" + itemId + "/unhide")).andExpect(status().isNoContent());
+        assertThat(hiddenReason(itemId)).isNull();
     }
 
     @Test
@@ -541,6 +668,7 @@ class ReportBlockIntegrationTest {
         assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "앞 FuCk 뒤", "산책")));
         assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "메모", "FuCk")));
         assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "병신!", "메모")));
+        assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "정말 병신같은", "메모")));
         assertContentRejected(owner, post(ITEMS).content(itemBody("PUBLIC", "CuNt!", "메모")));
 
         long itemId = createItem("PUBLIC");
@@ -671,6 +799,73 @@ class ReportBlockIntegrationTest {
                         .value(contains(true)))
                 .andExpect(jsonPath("$.content[?(@.id == %d)].target.restricted", deletedItemReportId)
                         .value(contains(false)));
+    }
+
+    @Test
+    void 처리가_끝난_신고에서는_사진_주소를_빼고_대기_중이거나_아직_숨겨진_기록은_보여준다() throws Exception {
+        long dismissedItemId = createItem("PUBLIC");
+        Member dismissedReporter = member(true);
+        reportItem(dismissedReporter, dismissedItemId, "SPAM").andExpect(status().isNoContent());
+        long dismissedReportId = reportId(dismissedReporter);
+
+        admin(get(ADMIN_REPORTS).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", dismissedReportId)
+                        .value(contains("https://view.example/photo.jpg")));
+
+        admin(post(ADMIN_REPORTS + "/" + dismissedReportId + "/dismiss")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "DISMISSED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", dismissedReportId)
+                        .value(contains((String) null)));
+
+        long unhiddenItemId = createItem("PUBLIC");
+        Member hiddenReporter = member(true);
+        reportItem(hiddenReporter, unhiddenItemId, "SPAM").andExpect(status().isNoContent());
+        long hiddenReportId = reportId(hiddenReporter);
+
+        admin(post(ADMIN_REPORTS + "/" + hiddenReportId + "/hide")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", hiddenReportId)
+                        .value(contains("https://view.example/photo.jpg")));
+
+        admin(post(ADMIN + "/items/" + unhiddenItemId + "/unhide")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", hiddenReportId)
+                        .value(contains((String) null)));
+
+        Member newReporter = member(true);
+        reportItem(newReporter, unhiddenItemId, "HATE").andExpect(status().isNoContent());
+        long newReportId = reportId(newReporter);
+        admin(get(ADMIN_REPORTS).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", newReportId)
+                        .value(contains("https://view.example/photo.jpg")));
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", hiddenReportId)
+                        .value(contains((String) null)));
+
+        long mixedItemId = createItem("PUBLIC");
+        Member mixedDismissedReporter = member(true);
+        Member mixedHiddenReporter = member(true);
+        reportItem(mixedDismissedReporter, mixedItemId, "SPAM").andExpect(status().isNoContent());
+        reportItem(mixedHiddenReporter, mixedItemId, "HATE").andExpect(status().isNoContent());
+        long mixedDismissedReportId = reportId(mixedDismissedReporter);
+        long mixedHiddenReportId = reportId(mixedHiddenReporter);
+
+        admin(post(ADMIN_REPORTS + "/" + mixedDismissedReportId + "/dismiss")).andExpect(status().isNoContent());
+        admin(post(ADMIN_REPORTS + "/" + mixedHiddenReportId + "/hide")).andExpect(status().isNoContent());
+        admin(get(ADMIN_REPORTS).param("status", "DISMISSED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", mixedDismissedReportId)
+                        .value(contains((String) null)));
+        admin(get(ADMIN_REPORTS).param("status", "HIDDEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].target.imageUrl", mixedHiddenReportId)
+                        .value(contains("https://view.example/photo.jpg")));
     }
 
     private void deleteRoom(Long memberId) {
