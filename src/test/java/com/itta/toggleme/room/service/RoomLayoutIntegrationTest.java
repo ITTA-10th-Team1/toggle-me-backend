@@ -13,6 +13,7 @@ import com.itta.toggleme.room.domain.Placement;
 import com.itta.toggleme.room.domain.RoomFloor;
 import com.itta.toggleme.room.domain.RoomFurniture;
 import com.itta.toggleme.room.domain.RoomVisibility;
+import com.itta.toggleme.room.dto.FurnitureVariantResponse;
 import com.itta.toggleme.room.repository.FurnitureTypeRepository;
 import com.itta.toggleme.room.repository.FurnitureVariantRepository;
 import com.itta.toggleme.room.repository.RoomFloorRepository;
@@ -24,6 +25,7 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class RoomLayoutIntegrationTest {
 
+    private static final String V30 = "V30__activate_tv_vanity_and_update_room_layout.sql";
+    private static final String V38 = "V38__insert_furniture_designs.sql";
     private static final Placement VANITY_PLACEMENT =
             Placement.at(-1.5911041498184204, 0.3847663998603821, -1.1140766143798828);
     private static final Placement TV_PLACEMENT =
@@ -52,6 +56,9 @@ class RoomLayoutIntegrationTest {
 
     @Autowired
     private RoomService roomService;
+
+    @Autowired
+    private FurnitureTypeService furnitureTypeService;
 
     @Autowired
     private MemberRepository memberRepository;
@@ -105,7 +112,7 @@ class RoomLayoutIntegrationTest {
         Long movedMirrorId = roomFurnitureRepository.save(
                 RoomFurniture.place(createEmptyFirstFloor(), mirror, movedPlacement, 1)).getId();
 
-        runMigration();
+        runMigration(V30);
 
         assertThat(roomFurnitureRepository.findById(hiddenMirrorId).orElseThrow())
                 .extracting(RoomFurniture::getPlacement, RoomFurniture::getRenderOrder, RoomFurniture::isActive)
@@ -129,7 +136,7 @@ class RoomLayoutIntegrationTest {
         hiddenTv.customize(tv, true);
         Long hiddenTvId = roomFurnitureRepository.save(hiddenTv).getId();
 
-        runMigration();
+        runMigration(V30);
 
         List<RoomFurniture> added = roomFurnitureRepository.findAllByFloorId(firstFloorId);
         assertThat(added)
@@ -146,7 +153,7 @@ class RoomLayoutIntegrationTest {
                         tuple("vanity", VANITY_PLACEMENT, 4, true),
                         tuple(FurnitureType.TV_CODE, customTvPlacement, 9, false));
 
-        runMigration();
+        runMigration(V30);
 
         assertThat(roomFurnitureRepository.findAllByFloorId(firstFloorId))
                 .extracting(RoomFurniture::getId)
@@ -155,6 +162,60 @@ class RoomLayoutIntegrationTest {
                 .extracting(RoomFurniture::getId)
                 .hasSize(2)
                 .contains(hiddenTvId);
+    }
+
+    @Test
+    void 디자인_목록은_기본_디자인_다음에_새_디자인_2종을_정해진_순서로_준다() {
+        String asset = "assets/models/toggleme_room.glb";
+        assertVariants("mirror",
+                tuple("기본 거울", "stand", asset, 1, 1),
+                tuple("모카 거울", "mirror_mocha", asset, 1, 1),
+                tuple("월넛 거울", "mirror_walnut", asset, 1, 1));
+        assertVariants("fridge",
+                tuple("기본 냉장고", "body", asset, 1, 1),
+                tuple("민트 냉장고", "fridge_mint", asset, 1, 1),
+                tuple("세이지 냉장고", "fridge_sage", asset, 1, 1));
+        assertVariants("bookshelf",
+                tuple("기본 책장", "desk", asset, 1, 1),
+                tuple("체리 책상", "desk_cherry", asset, 1, 1),
+                tuple("우드 책상", "desk_wood", asset, 1, 1));
+        assertVariants("vanity",
+                tuple("기본 화장대", "vanity", asset, 1, 1),
+                tuple("미스티 화장대", "vanity_misty", asset, 1, 1),
+                tuple("월넛 화장대", "vanity_walnut", asset, 1, 1));
+        assertVariants("tv",
+                tuple("기본 TV", "tv", asset, 1, 1),
+                tuple("써니 TV", "tv_sunny", asset, 1, 1),
+                tuple("월넛 TV", "tv_walnut", asset, 1, 1));
+    }
+
+    @Test
+    void 디자인_마이그레이션은_다시_실행해도_늘지_않고_빠진_디자인만_채운다() {
+        List<Long> ids = furnitureVariantRepository.findAll().stream().map(FurnitureVariant::getId).toList();
+        // 꺼 둔 디자인도 다시 등록하지 않는다
+        assertThat(entityManager.createNativeQuery(
+                "update furniture_variant set status = 'INACTIVE' where object_node_name = 'mirror_mocha'")
+                .executeUpdate()).isOne();
+
+        runMigration(V38);
+
+        assertThat(furnitureVariantRepository.findAll()).extracting(FurnitureVariant::getId)
+                .containsExactlyInAnyOrderElementsOf(ids);
+
+        FurnitureVariant walnut = furnitureVariantRepository.findAll().stream()
+                .filter(variant -> "mirror".equals(variant.getFurnitureType().getCode()))
+                .filter(variant -> "mirror_walnut".equals(variant.getObjectNodeName()))
+                .findFirst().orElseThrow();
+        furnitureVariantRepository.delete(walnut);
+        runMigration(V38);
+
+        List<FurnitureVariant> restored = furnitureVariantRepository.findAll();
+        assertThat(restored).hasSize(ids.size()).extracting(FurnitureVariant::getId)
+                .containsAll(ids.stream().filter(id -> !id.equals(walnut.getId())).toList())
+                .doesNotContain(walnut.getId());
+        assertThat(restored).filteredOn(variant -> !ids.contains(variant.getId()))
+                .extracting(variant -> variant.getFurnitureType().getCode(), FurnitureVariant::getObjectNodeName)
+                .containsExactly(tuple("mirror", "mirror_walnut"));
     }
 
     @Test
@@ -214,10 +275,18 @@ class RoomLayoutIntegrationTest {
                 .orElseThrow();
     }
 
-    private void runMigration() {
+    private void assertVariants(String code, Tuple... expected) {
+        Long typeId = furnitureTypeRepository.findByCode(code).orElseThrow().getId();
+        assertThat(furnitureTypeService.getVariants(typeId))
+                .extracting(FurnitureVariantResponse::name, FurnitureVariantResponse::objectNodeName,
+                        FurnitureVariantResponse::assetObjectKey, FurnitureVariantResponse::widthUnits,
+                        FurnitureVariantResponse::heightUnits)
+                .containsExactly(expected);
+    }
+
+    private void runMigration(String filename) {
         entityManager.flush();
-        new ResourceDatabasePopulator(new ClassPathResource(
-                "db/migration/V30__activate_tv_vanity_and_update_room_layout.sql")).execute(dataSource);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/" + filename)).execute(dataSource);
         entityManager.clear();
     }
 }
